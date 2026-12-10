@@ -1,0 +1,108 @@
+# The Living Card · Dhafra Connect
+
+A QR + AR + AI community commerce platform for Al Dhafra producers.
+
+Every producer gets a Living Card. Visitors scan it at the festival, and the card comes to life: the producer's video plays on top of it in AR, with Arabic/English captions. Visitors can ask an AI assistant about the products and send an "order again" request. Months later, at home, the same card still works. Young **Community Connectors** register producers, record their videos, and answer the questions the AI can't.
+
+> Every product has a story. Every story creates a connection. Every connection creates an opportunity.
+
+## Run it
+
+```bash
+npm install
+cp .env.example .env      # set ADMIN_PASSWORD and ANTHROPIC_API_KEY
+npm start                 # http://localhost:3000
+```
+
+| Page | URL | Who |
+|---|---|---|
+| Home / producer list | `/` | public |
+| Visitor page (what the QR opens) | `/p/sample-date-farm?src=card` | public |
+| AR view (camera) | `/ar/sample-date-farm` | public, needs HTTPS on phones |
+| Printable card (front + QR back) | `/card/sample-date-farm` | public |
+| Dashboard | `/dashboard` → `/login` | staff (password) |
+
+The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is `dhafra-demo` and the server prints a warning.
+
+`npm run reset-data` wipes all data and uploads. The next start reloads the sample producer from `data/seed.json`.
+
+## Set up a producer (about 10 minutes, done by a Connector)
+
+1. **Dashboard → + Register producer.** Enter the name, story (AR/EN) and WhatsApp number.
+2. **Producer profile & products.** Add products and their stock status. Write the **approved facts** (one per line) that the AI may use.
+3. **Media, subtitles & AR:**
+   1. Upload the meet-the-maker video: an MP4, 30–60 s, landscape, up to 80 MB.
+   2. Paste the subtitles (WebVTT) in English and Arabic.
+   3. Optionally upload a detailed photo as the card artwork. Otherwise the producer gets their own **Sadu-weave pattern**, generated uniquely from their name.
+   4. Click **Build AR target**. The browser draws the card front, compiles it into a MindAR tracking file (about 10–20 s), and saves both.
+4. **Print Living Card.** Print at 100% scale, in colour, on matte card. Choose the *Festival card* or *Product packaging* QR. Both open the same page, but scans are counted separately.
+
+## Decisions
+
+| Question | Decision |
+|---|---|
+| Where's the QR? | **Both cards and packaging.** Same page, tracked separately with `?src=card` / `?src=pack` (and `ar`). |
+| How do people reorder? | **Inquiry + WhatsApp handover.** No payment is taken. The producer confirms price and delivery directly. |
+| How does the AI work? | **One central service, scoped per producer.** It answers only from that producer's approved facts and catalogue. Anything else goes to the Connector inbox. |
+
+## Features
+
+- **QR:** a unique code per producer (`/qr/:slug.svg`), scan-source tracking, and a printable card.
+- **AR:** MindAR + A-Frame image tracking of the printed card front. The video is overlaid on the card with captions in the chosen language, plus a tap-for-sound button and an info panel with *Order again* / *Ask a question*. If the camera is blocked or unsupported, a fallback links to the regular page.
+- **AI:** Claude (`claude-opus-5-5`, low effort, structured JSON output, server-side refusal fallback). It answers from approved facts and recommends in-stock products. If the API is unavailable, it falls back to offline keyword matching, labelled as such.
+- **Voice questions** through browser speech recognition, with typing as the fallback.
+- **Human handover:** unanswered questions go to the Connector inbox. Answering one can add it to the producer's approved facts, so the AI knows it next time.
+- **Bilingual:** Arabic/English UI and content, with full RTL.
+- **Dashboard:** password login, producer registration, products and availability, inquiries (new → contacted → closed), the Connector inbox, and analytics (scans by source, unique and returning visitors).
+- **Abuse protection:** rate limits on the assistant (20/min/IP), inquiries, handovers, scans and login.
+
+## What has been tested
+
+Tested end to end in headless Chrome:
+
+- Login and the redirect to the login page
+- Saving subtitles
+- AR target compile (in-browser) and upload
+- The print card shows the tracked artwork
+- The visitor page: AR button, chat, order, Arabic/RTL
+- Video upload
+- **AR tracking with a simulated camera showing the printed card:** `targetFound` fires, the video plays on the card, and captions show
+
+The Claude request was checked against a mock API (model, fallbacks, schema, prompt caching, response parsing). **It has not been run against the live API.** Set `ANTHROPIC_API_KEY` and ask one question to confirm.
+
+**Before the demo, test on real phones:** iPhone Safari and Android Chrome, under festival-like lighting, with the actual printed card.
+
+## Deploy
+
+The app stores data in `DATA_DIR` (`db.json` + `uploads/`), so it needs a persistent disk. **Vercel serverless won't keep it.**
+
+- **Render:** `render.yaml` is included (New → Blueprint). Set `ADMIN_PASSWORD`, `ANTHROPIC_API_KEY`, and `PUBLIC_BASE_URL` (the https URL Render gives you).
+- **Docker / Railway / VPS:** use the `Dockerfile` and mount a volume at `/var/data`.
+- **Quick demo from a laptop:** `npm start`, then `ngrok http 3000`. Set `PUBLIC_BASE_URL` to the ngrok https URL and restart.
+
+**Print the cards only after `PUBLIC_BASE_URL` is final**, because the QR code contains that URL.
+
+## Demo script (judges)
+
+1. Dashboard → register a producer, or use the sample. Show the approved facts and the AR build.
+2. Hand a judge the printed card. They scan the QR and land on the producer page.
+3. Tap **Bring the card to life**, point at the card front, and the video plays on the card with captions.
+4. Ask *"How should I store these dates?"* The AI answers from the approved facts.
+5. Ask something that isn't covered (*"Do you ship to Germany?"*). Send it to the team, and it appears in the **Connector inbox**. Answer it and tick *add to approved facts*, then ask again.
+6. **Order again.** The inquiry appears on the dashboard.
+7. The overview shows scans by source and returning visitors.
+
+All seed data is marked as sample/demo. Don't present demo inquiries as real sales.
+
+## Project layout
+
+```
+server.js            Express app: pages, API, uploads, auth, analytics
+lib/db.js            JSON-file store (tables mirror a future Supabase schema)
+lib/assistant.js     Claude assistant + offline fallback
+lib/auth.js          Staff login cookie + rate limiter
+public/p.*           Visitor page          public/ar.*        AR view
+public/card.html     Printable card        public/cardart.js  Sadu card-front generator
+public/dashboard.*   Staff dashboard       public/login.html
+data/seed.json       Sample producer (demo)
+```

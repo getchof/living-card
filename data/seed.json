@@ -1,0 +1,71 @@
+{
+  "connectors": [
+    {
+      "id": "con_demo01",
+      "name": "Sample Connector (demo)",
+      "area": "Liwa",
+      "skills": ["video", "translation", "catalogue"],
+      "isSample": true
+    }
+  ],
+  "producers": [
+    {
+      "id": "pro_demo01",
+      "slug": "sample-date-farm",
+      "isSample": true,
+      "name": { "en": "Sample Date Farm (demo)", "ar": "مزرعة تمور تجريبية (عرض)" },
+      "tagline": { "en": "Family-grown dates from the Liwa oasis", "ar": "تمور عائلية من واحة ليوا" },
+      "story": {
+        "en": "This is sample producer data for the Living Card demo. Picture a family farm that has tended date palms for three generations, harvesting by hand each summer and sorting every batch themselves.",
+        "ar": "هذه بيانات منتج تجريبية لعرض البطاقة الحية. تخيل مزرعة عائلية تعتني بالنخيل منذ ثلاثة أجيال، تحصد يدوياً كل صيف وتفرز كل دفعة بنفسها."
+      },
+      "location": "Liwa, Al Dhafra",
+      "whatsapp": "",
+      "email": "",
+      "videoUrl": "",
+      "connectorId": "con_demo01",
+      "approvedFacts": [
+        "Storage: keep dates in an airtight container. At room temperature they stay good for about 1 month; in the fridge about 6 months; in the freezer up to 1 year.",
+        "If dates develop small white sugar spots, that is natural sugar crystallising, not mould. Warm them gently and it disappears.",
+        "Khalas dates are soft and caramel-like; Fard dates are firmer and less sweet; Medjool are large and very soft.",
+        "Serving suggestion: dates are traditionally served with Arabic coffee (gahwa) to welcome guests.",
+        "All dates are harvested by hand and sorted on the farm. No added sugar or preservatives.",
+        "Reorders: after an inquiry the producer confirms price, quantity and delivery by WhatsApp or phone. Delivery within the UAE only for now.",
+        "Date paste is made from 100% dates and works as a natural sweetener in baking and smoothies."
+      ],
+      "createdAt": "2026-12-08T08:00:00.000Z"
+    }
+  ],
+  "products": [
+    {
+      "id": "prd_demo01",
+      "producerId": "pro_demo01",
+      "name": { "en": "Khalas dates – 1 kg box", "ar": "تمر خلاص – علبة ١ كغ" },
+      "description": { "en": "Soft, caramel-sweet premium dates.", "ar": "تمر طري بطعم الكراميل." },
+      "price": 45,
+      "currency": "AED",
+      "availability": "in_stock"
+    },
+    {
+      "id": "prd_demo02",
+      "producerId": "pro_demo01",
+      "name": { "en": "Fard dates – 1 kg box", "ar": "تمر فرض – علبة ١ كغ" },
+      "description": { "en": "Firmer, less sweet everyday dates.", "ar": "تمر متماسك وأقل حلاوة للاستخدام اليومي." },
+      "price": 30,
+      "currency": "AED",
+      "availability": "low"
+    },
+    {
+      "id": "prd_demo03",
+      "producerId": "pro_demo01",
+      "name": { "en": "Date paste – 500 g jar", "ar": "معجون التمر – برطمان ٥٠٠ غ" },
+      "description": { "en": "100% dates, a natural sweetener for baking.", "ar": "١٠٠٪ تمر، محلٍّ طبيعي للخبز." },
+      "price": 25,
+      "currency": "AED",
+      "availability": "out"
+    }
+  ],
+  "inquiries": [],
+  "handovers": [],
+  "scans": []
+}

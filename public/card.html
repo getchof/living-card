@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Print Living Card</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌴</text></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .living-card.front.art { padding: 0; background: #2b1a10; }
+    .living-card.front.art img, .living-card.front.art canvas { width: 100%; height: 100%; display: block; }
+  </style>
+</head>
+<body>
+  <header class="topbar no-print">
+    <a class="brand" href="/dashboard">← Dashboard</a>
+    <div class="row">
+      <label style="color:#fff;margin:0">QR source</label>
+      <select id="src" style="width:auto">
+        <option value="card">Festival card</option>
+        <option value="pack">Product packaging</option>
+      </select>
+      <button class="ghost" style="color:#fff;border-color:#fff" onclick="print()">Print</button>
+    </div>
+  </header>
+  <div class="wrap no-print" id="note"></div>
+  <div class="print-sheet" id="sheet"></div>
+
+  <script type="module">
+    import { api, esc } from "/common.js";
+    import { drawCardFront } from "/cardart.js";
+    const slug = location.pathname.split("/").filter(Boolean).pop();
+    const p = await api(`/api/producers/${encodeURIComponent(slug)}`);
+    const hasAR = Boolean(p.media?.arMind && p.media?.arFront);
+
+    document.getElementById("note").innerHTML = hasAR
+      ? `<p class="small muted">✅ AR is set up. The front below is the exact image the AR camera tracks. Print at 100% scale (85.6 × 54 mm) in colour, on matte card if you can (gloss reflections make tracking harder). Then test with your phone at <code>/ar/${esc(p.slug)}</code>.</p>`
+      : `<p class="small"><span class="sample-badge">AR not set up yet</span> Open the dashboard → Producer → <b>Build AR target</b> before printing, so the printed card matches the AR target.</p>`;
+
+    async function draw() {
+      const src = document.getElementById("src").value;
+      document.getElementById("sheet").innerHTML = `
+        <div class="living-card front art" id="front"></div>
+        <div class="living-card back">
+          <img src="/qr/${encodeURIComponent(p.slug)}.svg?src=${src}" alt="QR code" />
+          <div class="lc-steps">
+            <b>Scan me, now or back home</b><br>
+            ▸ Meet the maker${hasAR ? " (point at the front for AR)" : ""}<br>▸ Ask about the products<br>▸ Order again<br>
+            <span dir="rtl">امسح الرمز: تعرّف على المنتج، اسأل، واطلب مجدداً</span>
+          </div>
+        </div>`;
+      const front = document.getElementById("front");
+      if (hasAR) front.innerHTML = `<img src="${p.media.arFront}" alt="Card front">`;
+      else front.append(await drawCardFront(document.createElement("canvas"), p));
+    }
+    document.getElementById("src").onchange = draw;
+    draw();
+  </script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dashboard · The Living Card</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌴</text></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">The Living Card<small>Producer & Connector dashboard</small></a>
+    <button class="ghost small" id="logout" style="color:#fff;border-color:#fff">Log out</button>
+  </header>
+  <main class="wrap wide">
+    <div class="tabs" id="tabs">
+      <button data-tab="overview" class="active">Overview</button>
+      <button data-tab="inquiries">Inquiries <span id="inqCount"></span></button>
+      <button data-tab="handovers">Connector inbox <span id="hndCount"></span></button>
+      <button data-tab="producer">Producer profile & products</button>
+      <button data-tab="register">+ Register producer</button>
+    </div>
+
+    <section id="tab-overview"></section>
+    <section id="tab-inquiries" class="hidden"></section>
+    <section id="tab-handovers" class="hidden"></section>
+    <section id="tab-producer" class="hidden"></section>
+    <section id="tab-register" class="hidden">
+      <form class="card" id="registerForm">
+        <h2>Register a producer</h2>
+        <p class="small muted">Usually done by a Community Connector together with the producer.</p>
+        <div class="grid2">
+          <div><label>Name (English) *</label><input name="nameEn" required /></div>
+          <div><label>Name (Arabic)</label><input name="nameAr" dir="rtl" /></div>
+          <div><label>Tagline (English)</label><input name="taglineEn" /></div>
+          <div><label>Tagline (Arabic)</label><input name="taglineAr" dir="rtl" /></div>
+          <div><label>Location</label><input name="location" value="Al Dhafra" /></div>
+          <div><label>WhatsApp number (international, digits only)</label><input name="whatsapp" placeholder="9715XXXXXXXX" /></div>
+          <div><label>Community Connector</label><select name="connectorId" id="connectorSelect"></select></div>
+          <div><label>Mark as sample/demo data</label><select name="isSample"><option value="">No – real producer</option><option value="1">Yes – sample</option></select></div>
+        </div>
+        <label>Story (English)</label><textarea name="storyEn" rows="3"></textarea>
+        <label>Story (Arabic)</label><textarea name="storyAr" rows="3" dir="rtl"></textarea>
+        <p><button>Create producer & QR code</button></p>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="/dashboard.js"></script>
+</body>
+</html>

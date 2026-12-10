@@ -1,0 +1,144 @@
+// Shared helpers: language, visitor id, API calls.
+export const I18N = {
+  en: {
+    platform: "Dhafra Connect",
+    meetMaker: "Meet the maker",
+    noVideo: "The producer's introduction video will play here.",
+    story: "Their story",
+    products: "Products",
+    in_stock: "In stock",
+    low: "Low stock",
+    out: "Out of stock",
+    orderAgain: "Order again",
+    askTitle: "Ask about these products",
+    askPlaceholder: "Type your question…",
+    send: "Send",
+    speak: "🎤",
+    listening: "Listening…",
+    suggestions: ["How should I store this?", "Which product do you recommend?", "How do I reorder from home?"],
+    offline: "offline answer",
+    handoverPrompt: "Want a person from the producer's team to reply?",
+    handoverContact: "Your phone or email",
+    handoverSend: "Send to the team",
+    handoverDone: "Sent. The producer's team will reply to you directly.",
+    orderTitle: "Order again / send an inquiry",
+    product: "Product",
+    general: "General question",
+    quantity: "Quantity",
+    yourName: "Your name",
+    contact: "Phone or email (required)",
+    message: "Message",
+    submit: "Send inquiry",
+    orderNote: "No payment is taken here. The producer confirms price and delivery with you directly.",
+    orderDone: "Thank you! The producer has received your inquiry and will contact you.",
+    whatsapp: "Chat on WhatsApp",
+    welcomeBack: "Welcome back! You've visited {n} times. Here's what's available now.",
+    recommended: "Suggested",
+    sampleNote: "Sample producer for demonstration. Products and stock are illustrative.",
+    supportedBy: "Supported by Community Connector",
+    viewAR: "📷 Bring the card to life (AR)",
+    arHint: "Point your camera at the front of your Living Card",
+    arSound: "🔊 Tap for sound",
+    arAsk: "Ask a question",
+    arNoTarget: "AR isn't set up for this producer yet.",
+    arError: "The camera couldn't start. Allow camera access, or use the regular page.",
+    arOpenPage: "Open the regular page",
+    lang: "العربية",
+  },
+  ar: {
+    platform: "ظفرة كونكت",
+    meetMaker: "تعرّف على المنتج",
+    noVideo: "سيُعرض هنا فيديو تعريفي بالمنتج.",
+    story: "قصتهم",
+    products: "المنتجات",
+    in_stock: "متوفر",
+    low: "كمية محدودة",
+    out: "غير متوفر",
+    orderAgain: "اطلب مرة أخرى",
+    askTitle: "اسأل عن المنتجات",
+    askPlaceholder: "اكتب سؤالك…",
+    send: "إرسال",
+    speak: "🎤",
+    listening: "جارٍ الاستماع…",
+    suggestions: ["كيف أحفظ هذا المنتج؟", "أي منتج تنصح به؟", "كيف أطلب من المنزل؟"],
+    offline: "إجابة بدون اتصال",
+    handoverPrompt: "هل تريد أن يرد عليك شخص من فريق المنتج؟",
+    handoverContact: "رقم هاتفك أو بريدك",
+    handoverSend: "أرسل إلى الفريق",
+    handoverDone: "تم الإرسال. سيرد عليك فريق المنتج مباشرة.",
+    orderTitle: "اطلب مرة أخرى / أرسل استفساراً",
+    product: "المنتج",
+    general: "سؤال عام",
+    quantity: "الكمية",
+    yourName: "اسمك",
+    contact: "الهاتف أو البريد (مطلوب)",
+    message: "رسالة",
+    submit: "أرسل الاستفسار",
+    orderNote: "لا يتم الدفع هنا. سيؤكد المنتج السعر والتوصيل معك مباشرة.",
+    orderDone: "شكراً لك! استلم المنتج استفسارك وسيتواصل معك.",
+    whatsapp: "تواصل عبر واتساب",
+    welcomeBack: "أهلاً بعودتك! هذه زيارتك رقم {n}. إليك المتوفر الآن.",
+    recommended: "مقترح",
+    sampleNote: "منتج تجريبي للعرض. المنتجات والكميات توضيحية.",
+    viewAR: "📷 أحيِ البطاقة (واقع معزز)",
+    arHint: "وجّه الكاميرا نحو واجهة البطاقة الحية",
+    arSound: "🔊 اضغط لتشغيل الصوت",
+    arAsk: "اطرح سؤالاً",
+    arNoTarget: "لم يتم إعداد الواقع المعزز لهذا المنتج بعد.",
+    arError: "تعذّر تشغيل الكاميرا. اسمح بالوصول إلى الكاميرا أو استخدم الصفحة العادية.",
+    arOpenPage: "افتح الصفحة العادية",
+    supportedBy: "بدعم من الموصّل المجتمعي",
+    lang: "English",
+  },
+};
+
+export function getLang() {
+  const q = new URLSearchParams(location.search).get("lang");
+  return q === "ar" || q === "en" ? q : localStorage.getItem("lc_lang") || (navigator.language.startsWith("ar") ? "ar" : "en");
+}
+export function setLang(lang) {
+  localStorage.setItem("lc_lang", lang);
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+}
+
+export function visitorId() {
+  let id = localStorage.getItem("lc_visitor");
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem("lc_visitor", id);
+  }
+  return id;
+}
+
+export async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || (opts.body ? "POST" : "GET"),
+    headers: opts.body ? { "Content-Type": "application/json" } : {},
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (res.status === 401 && location.pathname.startsWith("/dashboard")) {
+    location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+    throw new Error("Login required");
+  }
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+export const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+export function toast(msg) {
+  let el = document.querySelector(".toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "toast";
+    document.body.append(el);
+  }
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(el._t);
+  el._t = setTimeout(() => (el.style.display = "none"), 2600);
+}
