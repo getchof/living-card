@@ -6,7 +6,9 @@
 |---|---|
 | **Live demo** | https://living-card-sable.vercel.app |
 | **Try it as a visitor** | https://living-card-sable.vercel.app/p/sample-date-farm |
-| **Producer & Connector dashboard** | https://living-card-sable.vercel.app/dashboard (password: `our-dhafra`) |
+| **Sign up as a visitor** | https://living-card-sable.vercel.app/account?mode=signup (or demo account `judge` / `dhafra2026`) |
+| **Sign up as a producer** | https://living-card-sable.vercel.app/account?mode=signup&role=producer → your own producer dashboard |
+| **Staff / Connector dashboard** | https://living-card-sable.vercel.app/dashboard (staff password: `our-dhafra`) |
 | **GitHub repository** | https://github.com/getchof/living-card |
 | **Team** | _[team name and members]_ |
 | **Track** | _[track]_ |
@@ -37,6 +39,14 @@ Al Dhafra's producers (date farmers, honey makers, Sadu weavers) meet thousands 
 - **Notify me at harvest:** visitors leave a phone number or email, with consent, to hear when new stock or the next season's harvest is ready. Producers see a waiting list with ready-written WhatsApp or email messages in each visitor's language. This turns a seasonal festival sale into a year-round relationship.
 - **Returning-visitor tracking:** the dashboard shows scans by source (festival card, packaging, direct link, AR) and how many visitors come back.
 - **A private price guide for producers:** each product is compared, per kg or per item, with the same category from other Dhafra Connect producers. It helps new producers price fairly. Visitors never see it, and it only appears when at least two other producers sell that category, so no single competitor's price is exposed.
+
+## Accounts: try it yourself
+
+- **As a visitor:** sign up with only a username and password (no email). Every card you scan is saved to **My Living Cards**, and **My account** shows your orders with their status ("Sent to producer" → "Producer contacted you" → "Completed") and your harvest waiting list.
+- **As a producer:** sign up with your farm or shop name, and you land in your own dashboard. It shows only your products, orders, waiting list and stats. Add a product with Speak & Snap, then open your visitor page. New producers appear on the public homepage after a Community Connector approves them.
+- **Staff / Community Connectors** use the shared staff password. They see all producers and approve new ones.
+
+Passwords are stored hashed (scrypt with salt). A producer account can never see or change another producer's data; we checked this with 30 automated access tests.
 
 ## Demo journey (about 3 minutes)
 

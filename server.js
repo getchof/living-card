@@ -4,10 +4,11 @@ import path from "node:path";
 import QRCode from "qrcode";
 import { db, newId, slugify, UPLOAD_DIR } from "./lib/db.js";
 import { ask, aiStatus } from "./lib/assistant.js";
-import { login, logout, isAuthed, requireAuth, rateLimit, usingDevPassword, loginDisabled } from "./lib/auth.js";
+import { login, logout, isAuthed, rateLimit, usingDevPassword, loginDisabled } from "./lib/auth.js";
 import { blobEnabled, blobUploadRoute, isBlobUrl, UPLOAD_KINDS, PRODUCER_KINDS } from "./lib/storage.js";
 import { CATEGORIES, MIN_PEERS, priceGuide, marketRange } from "./lib/pricing.js";
 import { draftListing } from "./lib/listing.js";
+import { currentUser, publicUser, signup as userSignup, login as userLogin, logout as userLogout } from "./lib/users.js";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -34,11 +35,42 @@ const bilingual = (v, fallback = "") =>
 const productsOf = (producerId) => db.filter("products", (p) => p.producerId === producerId);
 const bySlug = (slug) => db.find("producers", (p) => p.slug === slug);
 
+// ---------- Access: staff (admin password) see everything; producer accounts only their own ----------
+async function resolveAccess(req) {
+  if (isAuthed(req)) return { staff: true };
+  const u = await currentUser(req);
+  if (u?.role === "producer" && u.producerId) return { staff: false, producerId: u.producerId, user: u };
+  return null;
+}
+const requireAccess = (req, res, next) =>
+  resolveAccess(req)
+    .then((a) => (a ? ((req.access = a), next()) : res.status(401).json({ error: "Login required" })))
+    .catch(next);
+const requireStaff = (req, res, next) => (isAuthed(req) ? ((req.access = { staff: true }), next()) : res.status(401).json({ error: "Staff login required" }));
+const owns = (req, producerId) => Boolean(req.access?.staff || (req.access && req.access.producerId === producerId));
+// Filter a list to what this login may see.
+const visible = (req, rows) => (req.access?.staff ? rows : rows.filter((r) => r.producerId === req.access?.producerId));
+
 async function requireProducer(req, res) {
   const key = req.params.slug;
   const producer = (await bySlug(key)) || (await db.find("producers", (p) => p.id === key));
-  if (!producer) res.status(404).json({ error: "Producer not found" });
+  if (!producer) {
+    res.status(404).json({ error: "Producer not found" });
+    return null;
+  }
+  // On protected routes, a producer account may only act on its own producer.
+  if (req.access && !owns(req, producer.id)) {
+    res.status(403).json({ error: "This isn't your producer" });
+    return null;
+  }
   return producer;
+}
+
+async function requireOwnProduct(req, res) {
+  const product = await db.find("products", (p) => p.id === req.params.id);
+  if (!product) return void res.status(404).json({ error: "Product not found" });
+  if (!owns(req, product.producerId)) return void res.status(403).json({ error: "This isn't your product" });
+  return product;
 }
 
 function toVtt(text) {
@@ -65,9 +97,18 @@ app.get("/ar/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "ar.html")));
 // ---------- Auth ----------
 app.post("/api/login", rateLimit("login", 10), login);
 app.post("/api/logout", logout);
-app.get("/api/me", (req, res) =>
-  res.json({ authed: isAuthed(req), devPassword: usingDevPassword && !loginDisabled, loginDisabled, uploadMode: blobEnabled ? "blob" : "local" }),
-);
+app.get("/api/me", h(async (req, res) => {
+  const access = await resolveAccess(req);
+  res.json({
+    authed: Boolean(access),
+    role: access ? (access.staff ? "staff" : "producer") : null,
+    producerId: access?.producerId ?? null,
+    username: access?.user?.username ?? null,
+    devPassword: usingDevPassword && !loginDisabled,
+    loginDisabled,
+    uploadMode: blobEnabled ? "blob" : "local",
+  });
+}));
 
 // ---------- QR codes ----------
 // Same producer page for every QR; ?src= tells us whether it was the card or the packaging.
@@ -93,8 +134,9 @@ async function publicProducer(p) {
   };
 }
 
+// Public list: only approved producers (self-registered ones wait for staff approval).
 app.get("/api/producers", h(async (_req, res) => {
-  res.json(await Promise.all((await db.all("producers")).map(publicProducer)));
+  res.json(await Promise.all((await db.all("producers")).filter((p) => p.approved !== false).map(publicProducer)));
 }));
 
 app.get("/api/producers/:slug", h(async (req, res) => {
@@ -125,12 +167,12 @@ app.get("/api/media/:slug/:kind", h(async (req, res) => {
 }));
 
 // ---------- Producers & products (staff) ----------
-app.get("/api/admin/producers/:slug", requireAuth, h(async (req, res) => {
+app.get("/api/admin/producers/:slug", requireAccess, h(async (req, res) => {
   const producer = await requireProducer(req, res);
   if (producer) res.json({ ...(await publicProducer(producer)), subtitles: producer.subtitles ?? { en: "", ar: "" } });
 }));
 
-app.post("/api/producers", requireAuth, h(async (req, res) => {
+app.post("/api/producers", requireStaff, h(async (req, res) => {
   const b = req.body || {};
   const nameEn = (b.name?.en ?? b.name ?? "").trim();
   if (!nameEn) return res.status(400).json({ error: "Producer name is required" });
@@ -156,7 +198,7 @@ app.post("/api/producers", requireAuth, h(async (req, res) => {
   res.status(201).json(producer);
 }));
 
-app.patch("/api/producers/:slug", requireAuth, h(async (req, res) => {
+app.patch("/api/producers/:slug", requireAccess, h(async (req, res) => {
   const producer = await requireProducer(req, res);
   if (!producer) return;
   const b = req.body || {};
@@ -168,6 +210,11 @@ app.patch("/api/producers/:slug", requireAuth, h(async (req, res) => {
   if (b.subtitles) patch.subtitles = { en: String(b.subtitles.en ?? ""), ar: String(b.subtitles.ar ?? "") };
   // Opt-in only: shows a "Made by a Person of Determination" badge if the producer chooses it.
   if (b.podMaker !== undefined) patch.podMaker = Boolean(b.podMaker);
+  // Only staff can approve a self-registered producer for the public list.
+  if (b.approved !== undefined) {
+    if (!req.access?.staff) return res.status(403).json({ error: "Only staff can approve producers" });
+    patch.approved = Boolean(b.approved);
+  }
   res.json(await db.update("producers", producer.id, patch));
 }));
 
@@ -179,8 +226,8 @@ async function recordMedia(producer, kind, url) {
 }
 
 // Vercel Blob: token exchange for browser uploads, then the dashboard records the URL.
-app.post("/api/blob-upload", requireAuth, h(blobUploadRoute));
-app.post("/api/producers/:slug/media", requireAuth, h(async (req, res) => {
+app.post("/api/blob-upload", requireAccess, h(blobUploadRoute));
+app.post("/api/producers/:slug/media", requireAccess, h(async (req, res) => {
   const producer = await requireProducer(req, res);
   if (!producer) return;
   const { kind, url } = req.body || {};
@@ -192,7 +239,7 @@ app.post("/api/producers/:slug/media", requireAuth, h(async (req, res) => {
 // Local disk: raw-body upload.
 app.post(
   "/api/producers/:slug/upload/:kind",
-  requireAuth,
+  requireAccess,
   express.raw({ type: () => true, limit: "80mb" }),
   h(async (req, res) => {
     if (blobEnabled) return res.status(400).json({ error: "This deployment uploads to Vercel Blob" });
@@ -224,27 +271,27 @@ function saveLocalUpload(req, res, kind, baseName) {
 // ---------- Product photos ----------
 const okProductImage = (url) => url === "" || isBlobUrl(url) || /^\/(sample-media|uploads)\/[\w.-]+(\?v=\w+)?$/.test(url);
 
-app.post("/api/products/:id/media", requireAuth, h(async (req, res) => {
+app.post("/api/products/:id/media", requireAccess, h(async (req, res) => {
+  if (!(await requireOwnProduct(req, res))) return;
   const url = req.body?.url;
   if (!isBlobUrl(url)) return res.status(400).json({ error: "Not a Vercel Blob URL" });
-  const row = await db.update("products", req.params.id, { image: url });
-  row ? res.json(row) : res.status(404).json({ error: "Product not found" });
+  res.json(await db.update("products", req.params.id, { image: url }));
 }));
 
 app.post(
   "/api/products/:id/upload",
-  requireAuth,
+  requireAccess,
   express.raw({ type: () => true, limit: "6mb" }),
   h(async (req, res) => {
     if (blobEnabled) return res.status(400).json({ error: "This deployment uploads to Vercel Blob" });
-    const product = await db.find("products", (p) => p.id === req.params.id);
-    if (!product) return res.status(404).json({ error: "Product not found" });
+    const product = await requireOwnProduct(req, res);
+    if (!product) return;
     const url = saveLocalUpload(req, res, "productImage", `product-${product.id}`);
     if (url) res.json(await db.update("products", product.id, { image: url }));
   }),
 );
 
-app.post("/api/producers/:slug/products", requireAuth, h(async (req, res) => {
+app.post("/api/producers/:slug/products", requireAccess, h(async (req, res) => {
   const producer = await requireProducer(req, res);
   if (!producer) return;
   const b = req.body || {};
@@ -265,7 +312,7 @@ app.post("/api/producers/:slug/products", requireAuth, h(async (req, res) => {
 }));
 
 // Private price guide (staff only): this producer's prices vs other producers, per kg or per item.
-app.get("/api/admin/price-guide/:slug", requireAuth, h(async (req, res) => {
+app.get("/api/admin/price-guide/:slug", requireAccess, h(async (req, res) => {
   const producer = await requireProducer(req, res);
   if (!producer) return;
   res.json({
@@ -275,7 +322,8 @@ app.get("/api/admin/price-guide/:slug", requireAuth, h(async (req, res) => {
   });
 }));
 
-app.patch("/api/products/:id", requireAuth, h(async (req, res) => {
+app.patch("/api/products/:id", requireAccess, h(async (req, res) => {
+  if (!(await requireOwnProduct(req, res))) return;
   const b = req.body || {};
   const patch = {};
   if (b.name !== undefined) patch.name = bilingual(b.name);
@@ -298,8 +346,103 @@ app.patch("/api/products/:id", requireAuth, h(async (req, res) => {
   row ? res.json(row) : res.status(404).json({ error: "Product not found" });
 }));
 
-app.delete("/api/products/:id", requireAuth, h(async (req, res) => {
-  (await db.remove("products", req.params.id)) ? res.status(204).end() : res.status(404).json({ error: "Product not found" });
+app.delete("/api/products/:id", requireAccess, h(async (req, res) => {
+  if (!(await requireOwnProduct(req, res))) return;
+  await db.remove("products", req.params.id);
+  res.status(204).end();
+}));
+
+// Producers this login can manage (staff: all, including unapproved; producer: their own).
+app.get("/api/admin/producers-list", requireAccess, h(async (req, res) => {
+  const all = await db.all("producers");
+  res.json(await Promise.all(all.filter((p) => owns(req, p.id)).map(publicProducer)));
+}));
+
+// Producer sign-up: creates the producer profile (awaiting staff approval before it's listed) + the account.
+app.post("/api/users/signup-producer", rateLimit("signup", 10), h(async (req, res) => {
+  const b = req.body || {};
+  const nameEn = String(b.producerName ?? "").trim().slice(0, 60);
+  await userSignup(req, res, {
+    beforeCreate: async () => {
+      if (nameEn.length < 2) return { error: "Please enter your farm or shop name" };
+      let slug = slugify(nameEn);
+      while (await bySlug(slug)) slug = `${slugify(nameEn)}-${Math.floor(Math.random() * 900 + 100)}`;
+      const producer = await db.insert("producers", {
+        id: newId("pro"),
+        slug,
+        isSample: false,
+        approved: false,
+        name: bilingual({ en: nameEn, ar: String(b.producerNameAr ?? "").trim().slice(0, 60) }),
+        tagline: bilingual(""),
+        story: bilingual(""),
+        location: String(b.location || "Al Dhafra").slice(0, 60),
+        whatsapp: "",
+        email: "",
+        videoUrl: "",
+        connectorId: null,
+        approvedFacts: [],
+        subtitles: { en: "", ar: "" },
+        media: {},
+        createdAt: now(),
+      });
+      return { role: "producer", producerId: producer.id };
+    },
+  });
+}));
+
+// ---------- Visitor accounts (optional) ----------
+app.post("/api/users/signup", rateLimit("signup", 10), h(userSignup));
+app.post("/api/users/login", rateLimit("userlogin", 15), h(userLogin));
+app.post("/api/users/logout", userLogout);
+app.get("/api/users/me", h(async (req, res) => res.json({ user: publicUser(await currentUser(req)) })));
+
+// Everything for the "My account" page: saved cards, orders, waiting list, other producers.
+app.get("/api/users/me/overview", h(async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Please sign in" });
+  const [producers, scans, inquiries, subs] = await Promise.all(["producers", "scans", "inquiries", "subscriptions"].map((t) => db.all(t)));
+  const myScans = scans.filter((s) => s.userId === user.id);
+  const summary = async (p) => {
+    const mine = myScans.filter((s) => s.producerId === p.id);
+    const full = await publicProducer(p);
+    return {
+      id: p.id, slug: p.slug, name: p.name, tagline: p.tagline, location: p.location, isSample: p.isSample, podMaker: p.podMaker,
+      media: { arFront: full.media.arFront ?? null, arMind: Boolean(full.media.arMind) },
+      products: full.products.map(({ id, name, price, currency, availability, image }) => ({ id, name, price, currency, availability, image })),
+      visits: mine.length,
+      lastVisit: mine.length ? mine.map((s) => s.at).sort().at(-1) : null,
+    };
+  };
+  const savedIds = (user.savedProducerIds ?? []).filter((id) => producers.some((p) => p.id === id));
+  const cards = await Promise.all(savedIds.map((id) => summary(producers.find((p) => p.id === id))));
+  cards.sort((a, b) => String(b.lastVisit ?? "").localeCompare(String(a.lastVisit ?? "")));
+  const nameOf = (id) => producers.find((p) => p.id === id)?.name ?? { en: "", ar: "" };
+  res.json({
+    user: publicUser(user),
+    cards,
+    orders: inquiries.filter((i) => i.userId === user.id).reverse()
+      .map((i) => ({ id: i.id, producer: nameOf(i.producerId), productName: i.productName, quantity: i.quantity, type: i.type, status: i.status, createdAt: i.createdAt })),
+    waiting: subs.filter((s) => s.userId === user.id).reverse()
+      .map((s) => ({ id: s.id, producer: nameOf(s.producerId), productName: s.productName, status: s.status, createdAt: s.createdAt })),
+    discover: await Promise.all(producers.filter((p) => !savedIds.includes(p.id) && p.approved !== false).map(summary)),
+  });
+}));
+
+app.post("/api/users/me/cards", h(async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Please sign in" });
+  const producer = await bySlug(req.body?.slug);
+  if (!producer) return res.status(404).json({ error: "Producer not found" });
+  const ids = user.savedProducerIds ?? [];
+  if (!ids.includes(producer.id)) await db.update("users", user.id, { savedProducerIds: [...ids, producer.id] });
+  res.json({ saved: true });
+}));
+
+app.delete("/api/users/me/cards/:producerId", h(async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Please sign in" });
+  await db.update("users", user.id, { savedProducerIds: (user.savedProducerIds ?? []).filter((id) => id !== req.params.producerId) });
+  res.status(204).end();
 }));
 
 // ---------- Scan tracking (public) ----------
@@ -311,15 +454,25 @@ app.post("/api/scan", rateLimit("scan", 60), h(async (req, res) => {
   const previous = await db.filter("scans", (s) => s.producerId === producer.id && s.visitorId === visitorId);
   const lastAt = previous.length ? Math.max(...previous.map((s) => Date.parse(s.at))) : 0;
   const isReturn = lastAt > 0 && Date.now() - lastAt > 30 * 60 * 1000;
+  const user = await currentUser(req);
   await db.insert("scans", {
     id: newId("scn"),
     producerId: producer.id,
     visitorId: String(visitorId).slice(0, 64),
+    userId: user?.id ?? null,
     src: SOURCES.has(src) ? src : "link",
     isReturn,
     at: now(),
   });
-  res.json({ visits: previous.length + 1, isReturn });
+  // Signed-in visitors: every card they scan is kept in "My Living Cards".
+  let saved = false;
+  if (user) {
+    if (!(user.savedProducerIds ?? []).includes(producer.id)) {
+      await db.update("users", user.id, { savedProducerIds: [...(user.savedProducerIds ?? []), producer.id] });
+    }
+    saved = true;
+  }
+  res.json({ visits: previous.length + 1, isReturn, saved });
 }));
 
 // ---------- Inquiries / reorders ----------
@@ -329,9 +482,12 @@ app.post("/api/inquiries", rateLimit("inquiry", 10), h(async (req, res) => {
   if (!producer) return res.status(400).json({ error: "Unknown producer" });
   if (!String(b.contact || "").trim()) return res.status(400).json({ error: "Contact (phone or email) is required" });
   const product = b.productId ? await db.find("products", (p) => p.id === b.productId && p.producerId === producer.id) : null;
+  const user = await currentUser(req);
+  if (user) await db.update("users", user.id, { lastContact: String(b.contact).slice(0, 100) });
   const inquiry = await db.insert("inquiries", {
     id: newId("inq"),
     producerId: producer.id,
+    userId: user?.id ?? null,
     productId: product?.id ?? null,
     productName: product?.name.en ?? null,
     type: b.type === "question" ? "question" : "reorder",
@@ -346,18 +502,25 @@ app.post("/api/inquiries", rateLimit("inquiry", 10), h(async (req, res) => {
   res.status(201).json({ id: inquiry.id, status: inquiry.status });
 }));
 
-app.get("/api/inquiries", requireAuth, h(async (req, res) => {
-  const rows = req.query.producerId
-    ? await db.filter("inquiries", (i) => i.producerId === req.query.producerId)
-    : await db.all("inquiries");
+// A row (inquiry, handover, subscription) that this login may change, or null after replying 403/404.
+async function requireOwnRow(req, res, table) {
+  const row = await db.find(table, (r) => r.id === req.params.id);
+  if (!row) return void res.status(404).json({ error: "Not found" });
+  if (!owns(req, row.producerId)) return void res.status(403).json({ error: "Not yours" });
+  return row;
+}
+
+app.get("/api/inquiries", requireAccess, h(async (req, res) => {
+  let rows = visible(req, await db.all("inquiries"));
+  if (req.query.producerId) rows = rows.filter((i) => i.producerId === req.query.producerId);
   res.json([...rows].reverse());
 }));
 
-app.patch("/api/inquiries/:id", requireAuth, h(async (req, res) => {
+app.patch("/api/inquiries/:id", requireAccess, h(async (req, res) => {
   const status = req.body?.status;
   if (!["new", "contacted", "closed"].includes(status)) return res.status(400).json({ error: "Invalid status" });
-  const row = await db.update("inquiries", req.params.id, { status });
-  row ? res.json(row) : res.status(404).json({ error: "Not found" });
+  if (!(await requireOwnRow(req, res, "inquiries"))) return;
+  res.json(await db.update("inquiries", req.params.id, { status }));
 }));
 
 // ---------- AI assistant (public, rate-limited) ----------
@@ -392,9 +555,10 @@ app.post("/api/handovers", rateLimit("handover", 10), h(async (req, res) => {
   res.status(201).json({ id: row.id, status: row.status });
 }));
 
-app.get("/api/handovers", requireAuth, h(async (_req, res) => res.json([...(await db.all("handovers"))].reverse())));
+app.get("/api/handovers", requireAccess, h(async (req, res) => res.json([...visible(req, await db.all("handovers"))].reverse())));
 
-app.patch("/api/handovers/:id", requireAuth, h(async (req, res) => {
+app.patch("/api/handovers/:id", requireAccess, h(async (req, res) => {
+  if (!(await requireOwnRow(req, res, "handovers"))) return;
   const b = req.body || {};
   const patch = {};
   if (b.reply !== undefined) patch.reply = String(b.reply).slice(0, 2000);
@@ -409,10 +573,10 @@ app.patch("/api/handovers/:id", requireAuth, h(async (req, res) => {
   res.json(row);
 }));
 
-app.get("/api/connectors", requireAuth, h(async (_req, res) => res.json(await db.all("connectors"))));
+app.get("/api/connectors", requireAccess, h(async (_req, res) => res.json(await db.all("connectors"))));
 
 // ---------- Speak & Snap: photo + voice → bilingual listing draft (staff) ----------
-app.post("/api/admin/listing-draft/:slug", requireAuth, express.json({ limit: "4mb" }), h(async (req, res) => {
+app.post("/api/admin/listing-draft/:slug", requireAccess, express.json({ limit: "4mb" }), h(async (req, res) => {
   const producer = await requireProducer(req, res);
   if (!producer) return;
   const { transcript = "", imageBase64 = "", imageType = "image/jpeg" } = req.body || {};
@@ -434,9 +598,12 @@ app.post("/api/subscriptions", rateLimit("subscribe", 10), h(async (req, res) =>
   const product = b.productId ? await db.find("products", (p) => p.id === b.productId && p.producerId === producer.id) : null;
   const dup = await db.find("subscriptions", (s) => s.producerId === producer.id && s.contact === contact && s.productId === (product?.id ?? null) && s.status === "waiting");
   if (dup) return res.json({ id: dup.id, status: dup.status });
+  const user = await currentUser(req);
+  if (user) await db.update("users", user.id, { lastContact: contact });
   const row = await db.insert("subscriptions", {
     id: newId("sub"),
     producerId: producer.id,
+    userId: user?.id ?? null,
     productId: product?.id ?? null,
     productName: product?.name.en ?? null,
     contact,
@@ -447,31 +614,32 @@ app.post("/api/subscriptions", rateLimit("subscribe", 10), h(async (req, res) =>
   res.status(201).json({ id: row.id, status: row.status });
 }));
 
-app.get("/api/admin/subscriptions", requireAuth, h(async (req, res) => {
-  const rows = req.query.producerId
-    ? await db.filter("subscriptions", (s) => s.producerId === req.query.producerId)
-    : await db.all("subscriptions");
+app.get("/api/admin/subscriptions", requireAccess, h(async (req, res) => {
+  let rows = visible(req, await db.all("subscriptions"));
+  if (req.query.producerId) rows = rows.filter((s) => s.producerId === req.query.producerId);
   res.json([...rows].reverse());
 }));
 
-app.patch("/api/admin/subscriptions/:id", requireAuth, h(async (req, res) => {
+app.patch("/api/admin/subscriptions/:id", requireAccess, h(async (req, res) => {
   const status = req.body?.status;
   if (!["waiting", "notified"].includes(status)) return res.status(400).json({ error: "Invalid status" });
-  const row = await db.update("subscriptions", req.params.id, { status, ...(status === "notified" ? { notifiedAt: now() } : {}) });
-  row ? res.json(row) : res.status(404).json({ error: "Not found" });
+  if (!(await requireOwnRow(req, res, "subscriptions"))) return;
+  res.json(await db.update("subscriptions", req.params.id, { status, ...(status === "notified" ? { notifiedAt: now() } : {}) }));
 }));
 
-app.delete("/api/admin/subscriptions/:id", requireAuth, h(async (req, res) => {
-  (await db.remove("subscriptions", req.params.id)) ? res.status(204).end() : res.status(404).json({ error: "Not found" });
+app.delete("/api/admin/subscriptions/:id", requireAccess, h(async (req, res) => {
+  if (!(await requireOwnRow(req, res, "subscriptions"))) return;
+  await db.remove("subscriptions", req.params.id);
+  res.status(204).end();
 }));
 
 // ---------- Analytics ----------
-app.get("/api/analytics", requireAuth, h(async (_req, res) => {
+app.get("/api/analytics", requireAccess, h(async (req, res) => {
   const [scans, producers, inquiries, handovers, subscriptions] = await Promise.all(
     ["scans", "producers", "inquiries", "handovers", "subscriptions"].map((t) => db.all(t)),
   );
   res.json(
-    producers.map((p) => {
+    producers.filter((p) => owns(req, p.id)).map((p) => {
       const mine = scans.filter((s) => s.producerId === p.id);
       const bySrc = { card: 0, pack: 0, link: 0, ar: 0 };
       for (const s of mine) bySrc[s.src] = (bySrc[s.src] || 0) + 1;

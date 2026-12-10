@@ -5,6 +5,7 @@ const src = new URLSearchParams(location.search).get("src") || "link";
 let lang = getLang();
 let producer = null;
 let visit = null;
+let account = null; // signed-in visitor (optional)
 let recommended = new Set();
 const chat = []; // {role, content, mode?, needs_human?}
 
@@ -68,6 +69,8 @@ function render() {
   document.title = `${L(producer.name)} · The Living Card`;
   document.querySelector("[data-t=platform]").textContent = t("platform");
   document.getElementById("langBtn").textContent = t("lang");
+  document.getElementById("acctLink").textContent = account ? `👤 @${account.username}` : `👤 ${t("signIn")}`;
+  document.getElementById("acctLink").href = account ? "/account" : `/account?next=${encodeURIComponent(location.pathname)}`;
 
   const products = producer.products
     .map(
@@ -99,7 +102,9 @@ function render() {
     : "";
 
   document.getElementById("app").innerHTML = `
+    ${producer.approved === false ? `<div class="welcome-back" style="background:#fff3cd;border-color:#f0d68a;color:#6b4e00">⏳ ${esc(t("notListed"))}</div>` : ""}
     ${producer.isSample ? `<p><span class="sample-badge">${esc(t("sampleNote"))}</span></p>` : ""}
+    ${visit?.saved ? `<p><a class="saved-chip" href="/account">${esc(t("savedCard"))}</a></p>` : ""}
     ${visit?.isReturn ? `<div class="welcome-back">${esc(t("welcomeBack").replace("{n}", visit.visits))}</div>` : ""}
 
     <div class="a11y-bar" role="toolbar" aria-label="${esc(t("a11yBar"))}">
@@ -110,7 +115,7 @@ function render() {
 
     <section class="hero">
       <h1>${esc(L(producer.name))}</h1>
-      <p class="muted">${esc(L(producer.tagline))} · ${esc(producer.location)}</p>
+      <p class="muted">${esc([L(producer.tagline), producer.location].filter(Boolean).join(" · "))}</p>
       ${producer.podMaker ? `<p><span class="pod-badge">💜 ${esc(t("podBadge"))}</span></p>` : ""}
     </section>
 
@@ -154,8 +159,8 @@ function render() {
             </select>
           </div>
           <div><label>${esc(t("quantity"))}</label><input name="quantity" type="number" min="1" max="999" value="1" /></div>
-          <div><label>${esc(t("yourName"))}</label><input name="customerName" /></div>
-          <div><label>${esc(t("contact"))}</label><input name="contact" required /></div>
+          <div><label>${esc(t("yourName"))}</label><input name="customerName" value="${esc(account?.displayName ?? "")}" /></div>
+          <div><label>${esc(t("contact"))}</label><input name="contact" required value="${esc(account?.lastContact ?? "")}" /></div>
         </div>
         <label>${esc(t("message"))}</label>
         <textarea name="message" rows="2"></textarea>
@@ -173,7 +178,7 @@ function render() {
             <select name="productId"><option value="">${esc(t("notifyAny"))}</option>
               ${producer.products.map((p) => `<option value="${p.id}">${esc(L(p.name))}${p.availability === "out" ? ` (${esc(t("out"))})` : ""}</option>`).join("")}
             </select></div>
-          <div><label>${esc(t("contact"))}</label><input name="contact" required autocomplete="tel" /></div>
+          <div><label>${esc(t("contact"))}</label><input name="contact" required autocomplete="tel" value="${esc(account?.lastContact ?? "")}" /></div>
         </div>
         <label class="row consent"><input type="checkbox" name="consent" required style="width:auto" /> ${esc(t("notifyConsent"))}</label>
         <p><button>${esc(t("notifySubmit"))}</button></p>
@@ -352,6 +357,7 @@ document.getElementById("langBtn").onclick = () => {
     document.getElementById("app").innerHTML = "<p>Producer not found.</p>";
     return;
   }
+  account = (await api("/api/users/me").catch(() => ({}))).user ?? null;
   // Coming back from the AR view counts as the same visit (AR already logged a scan).
   if (new URLSearchParams(location.search).get("from") !== "ar") {
     visit = await api("/api/scan", { body: { slug, src, visitorId: visitorId() } }).catch(() => null);
