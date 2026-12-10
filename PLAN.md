@@ -1,5 +1,7 @@
 # The Living Card: plan (Tatweer Hackathon, Check-in 2)
 
+**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (password `dhafra-demo`)
+
 ## What we are building
 
 **The Living Card** turns a one-time festival purchase into a lasting connection between a visitor and an Al Dhafra producer. It is part of a wider platform we call **Dhafra Connect**.
@@ -40,8 +42,8 @@ Screenshots are in [`docs/screenshots/`](docs/screenshots/).
 
 ## By 15 December (working core)
 
-- [ ] Deploy to a public HTTPS address so judges can scan real cards
-- [ ] Test the AI assistant end to end with the live API
+- [x] Deploy to a public HTTPS address so judges can scan real cards (Vercel + Neon Postgres + Vercel Blob)
+- [x] Test the AI assistant end to end with the live API (Google Gemini)
 - [ ] Test AR on real phones (iPhone Safari, Android Chrome) with a printed card
 - [ ] Print the first set of Living Cards for the sample producer
 - [ ] Record a meet-the-maker video for the demo producer, clearly marked as a demo
