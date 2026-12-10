@@ -10,7 +10,7 @@ Every producer gets a Living Card. Visitors scan it at the festival, and the car
 
 ```bash
 npm install
-cp .env.example .env      # set ADMIN_PASSWORD and ANTHROPIC_API_KEY
+cp .env.example .env      # set ADMIN_PASSWORD and GEMINI_API_KEY (and/or XAI_API_KEY)
 npm start                 # http://localhost:3000
 ```
 
@@ -49,7 +49,7 @@ The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is
 
 - **QR:** a unique code per producer (`/qr/:slug.svg`), scan-source tracking, and a printable card.
 - **AR:** MindAR + A-Frame image tracking of the printed card front. The video is overlaid on the card with captions in the chosen language, plus a tap-for-sound button and an info panel with *Order again* / *Ask a question*. If the camera is blocked or unsupported, a fallback links to the regular page.
-- **AI:** Claude (`claude-opus-5-5`, low effort, structured JSON output, server-side refusal fallback). It answers from approved facts and recommends in-stock products. If the API is unavailable, it falls back to offline keyword matching, labelled as such.
+- **AI:** Google Gemini (`gemini-flash-latest`, free tier available) first, then xAI Grok as a backup, then offline keyword matching. Each step is tried only if the one before is missing or fails, and offline answers are labelled as such. Answers are structured JSON. The assistant only uses the producer's approved facts and recommends in-stock products. You can change the order with `AI_PROVIDERS` and the models with `GEMINI_MODEL` / `GROK_MODEL`.
 - **Voice questions** through browser speech recognition, with typing as the fallback.
 - **Human handover:** unanswered questions go to the Connector inbox. Answering one can add it to the producer's approved facts, so the AI knows it next time.
 - **Bilingual:** Arabic/English UI and content, with full RTL.
@@ -68,7 +68,7 @@ Tested end to end in headless Chrome:
 - Video upload
 - **AR tracking with a simulated camera showing the printed card:** `targetFound` fires, the video plays on the card, and captions show
 
-The Claude request was checked against a mock API (model, fallbacks, schema, prompt caching, response parsing). **It has not been run against the live API.** Set `ANTHROPIC_API_KEY` and ask one question to confirm.
+The Gemini and Grok requests were checked against mock APIs, including request shape, JSON parsing, and falling back from one provider to the next. **They have not been run against the live APIs.** Set `GEMINI_API_KEY` and ask one question to confirm. The server log shows which provider answered or why one failed.
 
 **Before the demo, test on real phones:** iPhone Safari and Android Chrome, under festival-like lighting, with the actual printed card.
 
@@ -76,7 +76,7 @@ The Claude request was checked against a mock API (model, fallbacks, schema, pro
 
 The app stores data in `DATA_DIR` (`db.json` + `uploads/`), so it needs a persistent disk. **Vercel serverless won't keep it.**
 
-- **Render:** `render.yaml` is included (New → Blueprint). Set `ADMIN_PASSWORD`, `ANTHROPIC_API_KEY`, and `PUBLIC_BASE_URL` (the https URL Render gives you).
+- **Render:** `render.yaml` is included (New → Blueprint). Set `ADMIN_PASSWORD`, `GEMINI_API_KEY` (and optionally `XAI_API_KEY`), and `PUBLIC_BASE_URL` (the https URL Render gives you).
 - **Docker / Railway / VPS:** use the `Dockerfile` and mount a volume at `/var/data`.
 - **Quick demo from a laptop:** `npm start`, then `ngrok http 3000`. Set `PUBLIC_BASE_URL` to the ngrok https URL and restart.
 
@@ -99,7 +99,7 @@ All seed data is marked as sample/demo. Don't present demo inquiries as real sal
 ```
 server.js            Express app: pages, API, uploads, auth, analytics
 lib/db.js            JSON-file store (tables mirror a future Supabase schema)
-lib/assistant.js     Claude assistant + offline fallback
+lib/assistant.js     Gemini / Grok assistant + offline fallback
 lib/auth.js          Staff login cookie + rate limiter
 public/p.*           Visitor page          public/ar.*        AR view
 public/card.html     Printable card        public/cardart.js  Sadu card-front generator

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import QRCode from "qrcode";
 import { db, newId, slugify, UPLOAD_DIR } from "./lib/db.js";
-import { ask } from "./lib/assistant.js";
+import { ask, aiStatus } from "./lib/assistant.js";
 import { login, logout, isAuthed, requireAuth, rateLimit, usingDevPassword } from "./lib/auth.js";
 
 const app = express();
@@ -344,7 +344,7 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  const ai = process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN ? "Claude" : "offline keyword mode (set ANTHROPIC_API_KEY for Claude)";
+  const ai = aiStatus();
   console.log(`Living Card running at http://localhost:${PORT}  |  assistant: ${ai}`);
   if (usingDevPassword) console.warn('Dashboard password is the dev default "dhafra-demo". Set ADMIN_PASSWORD before deploying.');
 });
