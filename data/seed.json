@@ -49,6 +49,102 @@
         "ar": "00:00.600 --> 00:04.300\nهذا فيديو تجريبي لعرض البطاقة الحية.\n\n00:05.400 --> 00:10.400\nينمو نخيلنا في واحة ليوا، على أطراف الربع الخالي.\n\n00:11.300 --> 00:16.800\nكل صيف نحصد التمر يدوياً، عذقاً بعد عذق.\n\n00:17.100 --> 00:23.000\nنفرز كل دفعة بأنفسنا. لا شيء مضاف، تمر فقط.\n\n00:23.300 --> 00:29.600\nاحتفظ ببطاقتك. امسحها في أي وقت لتسألنا أو تطلب مجدداً."
       },
       "media": {}
+    },
+    {
+      "id": "pro_demo02",
+      "slug": "sample-oasis-palms",
+      "isSample": true,
+      "name": {
+        "en": "Sample Oasis Palms (demo)",
+        "ar": "نخيل الواحة التجريبية (عرض)"
+      },
+      "tagline": {
+        "en": "Hand-picked dates from Liwa",
+        "ar": "تمور مقطوفة يدوياً من ليوا"
+      },
+      "story": {
+        "en": "Sample producer data for the Living Card demo, used to show the private price guide.",
+        "ar": "بيانات منتج تجريبية لعرض البطاقة الحية ودليل الأسعار الخاص."
+      },
+      "location": "Liwa, Al Dhafra",
+      "whatsapp": "",
+      "email": "",
+      "videoUrl": "",
+      "connectorId": "con_demo01",
+      "approvedFacts": [
+        "This is a sample producer for demonstration. Prices and stock are illustrative.",
+        "Reorders: the producer confirms price, quantity and delivery by WhatsApp or phone. Delivery within the UAE only."
+      ],
+      "subtitles": {
+        "en": "",
+        "ar": ""
+      },
+      "media": {},
+      "createdAt": "2026-12-10T08:00:00.000Z"
+    },
+    {
+      "id": "pro_demo03",
+      "slug": "sample-mirfa-farm",
+      "isSample": true,
+      "name": {
+        "en": "Sample Al Mirfa Farm (demo)",
+        "ar": "مزرعة المرفأ التجريبية (عرض)"
+      },
+      "tagline": {
+        "en": "Premium dates by the coast",
+        "ar": "تمور فاخرة من الساحل"
+      },
+      "story": {
+        "en": "Sample producer data for the Living Card demo, used to show the private price guide.",
+        "ar": "بيانات منتج تجريبية لعرض البطاقة الحية ودليل الأسعار الخاص."
+      },
+      "location": "Al Mirfa, Al Dhafra",
+      "whatsapp": "",
+      "email": "",
+      "videoUrl": "",
+      "connectorId": "con_demo01",
+      "approvedFacts": [
+        "This is a sample producer for demonstration. Prices and stock are illustrative.",
+        "Reorders: the producer confirms price, quantity and delivery by WhatsApp or phone. Delivery within the UAE only."
+      ],
+      "subtitles": {
+        "en": "",
+        "ar": ""
+      },
+      "media": {},
+      "createdAt": "2026-12-10T08:00:00.000Z"
+    },
+    {
+      "id": "pro_demo04",
+      "slug": "sample-zayed-city-dates",
+      "isSample": true,
+      "name": {
+        "en": "Sample Madinat Zayed Dates (demo)",
+        "ar": "تمور مدينة زايد التجريبية (عرض)"
+      },
+      "tagline": {
+        "en": "Everyday dates for every home",
+        "ar": "تمور يومية لكل بيت"
+      },
+      "story": {
+        "en": "Sample producer data for the Living Card demo, used to show the private price guide.",
+        "ar": "بيانات منتج تجريبية لعرض البطاقة الحية ودليل الأسعار الخاص."
+      },
+      "location": "Madinat Zayed, Al Dhafra",
+      "whatsapp": "",
+      "email": "",
+      "videoUrl": "",
+      "connectorId": "con_demo01",
+      "approvedFacts": [
+        "This is a sample producer for demonstration. Prices and stock are illustrative.",
+        "Reorders: the producer confirms price, quantity and delivery by WhatsApp or phone. Delivery within the UAE only."
+      ],
+      "subtitles": {
+        "en": "",
+        "ar": ""
+      },
+      "media": {},
+      "createdAt": "2026-12-10T08:00:00.000Z"
     }
   ],
   "products": [
@@ -66,7 +162,9 @@
       "price": 45,
       "currency": "AED",
       "availability": "in_stock",
-      "image": "/sample-media/khalas-dates.svg"
+      "image": "/sample-media/khalas-dates.svg",
+      "category": "dates-khalas",
+      "size": "1 kg"
     },
     {
       "id": "prd_demo02",
@@ -82,7 +180,9 @@
       "price": 30,
       "currency": "AED",
       "availability": "low",
-      "image": "/sample-media/fard-dates.svg"
+      "image": "/sample-media/fard-dates.svg",
+      "category": "dates-fard",
+      "size": "1 kg"
     },
     {
       "id": "prd_demo03",
@@ -98,7 +198,153 @@
       "price": 25,
       "currency": "AED",
       "availability": "out",
+      "image": "/sample-media/date-paste.svg",
+      "category": "date-paste",
+      "size": "500 g"
+    },
+    {
+      "id": "prd_demo11",
+      "producerId": "pro_demo02",
+      "name": {
+        "en": "Khalas dates – 1 kg",
+        "ar": "تمر خلاص – ١ كغ"
+      },
+      "description": {
+        "en": "Sample product.",
+        "ar": "منتج تجريبي."
+      },
+      "price": 40,
+      "currency": "AED",
+      "availability": "in_stock",
+      "category": "dates-khalas",
+      "size": "1 kg",
+      "image": "/sample-media/khalas-dates.svg"
+    },
+    {
+      "id": "prd_demo12",
+      "producerId": "pro_demo02",
+      "name": {
+        "en": "Fard dates – 1 kg",
+        "ar": "تمر فرض – ١ كغ"
+      },
+      "description": {
+        "en": "Sample product.",
+        "ar": "منتج تجريبي."
+      },
+      "price": 28,
+      "currency": "AED",
+      "availability": "in_stock",
+      "category": "dates-fard",
+      "size": "1 kg",
+      "image": "/sample-media/fard-dates.svg"
+    },
+    {
+      "id": "prd_demo13",
+      "producerId": "pro_demo02",
+      "name": {
+        "en": "Date syrup (dibs) – 400 g",
+        "ar": "دبس التمر – ٤٠٠ غ"
+      },
+      "description": {
+        "en": "Sample product.",
+        "ar": "منتج تجريبي."
+      },
+      "price": 22,
+      "currency": "AED",
+      "availability": "low",
+      "category": "date-paste",
+      "size": "400 g",
       "image": "/sample-media/date-paste.svg"
+    },
+    {
+      "id": "prd_demo21",
+      "producerId": "pro_demo03",
+      "name": {
+        "en": "Premium Khalas – 1 kg",
+        "ar": "خلاص فاخر – ١ كغ"
+      },
+      "description": {
+        "en": "Sample product.",
+        "ar": "منتج تجريبي."
+      },
+      "price": 55,
+      "currency": "AED",
+      "availability": "in_stock",
+      "category": "dates-khalas",
+      "size": "1 kg",
+      "image": "/sample-media/khalas-dates.svg"
+    },
+    {
+      "id": "prd_demo22",
+      "producerId": "pro_demo03",
+      "name": {
+        "en": "Medjool dates – 1 kg",
+        "ar": "تمر مجهول – ١ كغ"
+      },
+      "description": {
+        "en": "Sample product.",
+        "ar": "منتج تجريبي."
+      },
+      "price": 70,
+      "currency": "AED",
+      "availability": "in_stock",
+      "category": "dates-medjool",
+      "size": "1 kg",
+      "image": ""
+    },
+    {
+      "id": "prd_demo23",
+      "producerId": "pro_demo03",
+      "name": {
+        "en": "Date paste – 500 g",
+        "ar": "معجون التمر – ٥٠٠ غ"
+      },
+      "description": {
+        "en": "Sample product.",
+        "ar": "منتج تجريبي."
+      },
+      "price": 27,
+      "currency": "AED",
+      "availability": "in_stock",
+      "category": "date-paste",
+      "size": "500 g",
+      "image": "/sample-media/date-paste.svg"
+    },
+    {
+      "id": "prd_demo31",
+      "producerId": "pro_demo04",
+      "name": {
+        "en": "Khalas dates – 500 g box",
+        "ar": "تمر خلاص – علبة ٥٠٠ غ"
+      },
+      "description": {
+        "en": "Sample product.",
+        "ar": "منتج تجريبي."
+      },
+      "price": 24,
+      "currency": "AED",
+      "availability": "in_stock",
+      "category": "dates-khalas",
+      "size": "500 g",
+      "image": "/sample-media/khalas-dates.svg"
+    },
+    {
+      "id": "prd_demo32",
+      "producerId": "pro_demo04",
+      "name": {
+        "en": "Fard dates – 1 kg",
+        "ar": "تمر فرض – ١ كغ"
+      },
+      "description": {
+        "en": "Sample product.",
+        "ar": "منتج تجريبي."
+      },
+      "price": 32,
+      "currency": "AED",
+      "availability": "out",
+      "category": "dates-fard",
+      "size": "1 kg",
+      "image": "/sample-media/fard-dates.svg"
     }
   ],
   "inquiries": [],

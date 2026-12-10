@@ -6,6 +6,7 @@ import { db, newId, slugify, UPLOAD_DIR } from "./lib/db.js";
 import { ask, aiStatus } from "./lib/assistant.js";
 import { login, logout, isAuthed, requireAuth, rateLimit, usingDevPassword, loginDisabled } from "./lib/auth.js";
 import { blobEnabled, blobUploadRoute, isBlobUrl, UPLOAD_KINDS, PRODUCER_KINDS } from "./lib/storage.js";
+import { CATEGORIES, MIN_PEERS, priceGuide } from "./lib/pricing.js";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -251,9 +252,22 @@ app.post("/api/producers/:slug/products", requireAuth, h(async (req, res) => {
     price: Number(b.price) || 0,
     currency: b.currency || "AED",
     availability: AVAIL.has(b.availability) ? b.availability : "in_stock",
+    category: CATEGORIES[b.category] ? b.category : "",
+    size: String(b.size ?? "").slice(0, 24),
     createdAt: now(),
   });
   res.status(201).json(product);
+}));
+
+// Private price guide (staff only): this producer's prices vs other producers, per kg or per item.
+app.get("/api/admin/price-guide/:slug", requireAuth, h(async (req, res) => {
+  const producer = await requireProducer(req, res);
+  if (!producer) return;
+  res.json({
+    minPeers: MIN_PEERS,
+    categories: Object.fromEntries(Object.entries(CATEGORIES).map(([k, v]) => [k, v.en])),
+    guide: priceGuide(await db.all("products"), producer.id),
+  });
 }));
 
 app.patch("/api/products/:id", requireAuth, h(async (req, res) => {
@@ -266,6 +280,11 @@ app.patch("/api/products/:id", requireAuth, h(async (req, res) => {
     if (!okProductImage(String(b.image))) return res.status(400).json({ error: "Invalid image URL" });
     patch.image = String(b.image);
   }
+  if (b.category !== undefined) {
+    if (b.category !== "" && !CATEGORIES[b.category]) return res.status(400).json({ error: "Unknown category" });
+    patch.category = b.category;
+  }
+  if (b.size !== undefined) patch.size = String(b.size).slice(0, 24);
   if (b.availability !== undefined) {
     if (!AVAIL.has(b.availability)) return res.status(400).json({ error: "Invalid availability" });
     patch.availability = b.availability;
