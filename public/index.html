@@ -13,6 +13,7 @@
     <span class="brand">The Living Card<small data-t="platform"></small></span>
     <nav class="row">
       <button class="ghost small" id="langBtn" style="color:#fff;border-color:#fff"></button>
+      <a href="/account" class="btn small acct-link" id="acctLink">👤 <span data-t="signIn"></span></a>
       <a href="/dashboard" class="small hide-mobile" data-t="dashboard"></a>
     </nav>
   </header>
@@ -86,7 +87,7 @@
 
     const T = {
       en: {
-        platform: "Dhafra Connect", dashboard: "Producer & Connector dashboard →", lang: "العربية",
+        platform: "Dhafra Connect", dashboard: "Producer & Connector dashboard →", lang: "العربية", signIn: "Sign in",
         eyebrow: "Al Dhafra · From the community, to the community",
         title: "Every product has a story.",
         lead: "Buy from a local producer and take home a Living Card. Scan it to meet the maker, watch their story come to life on the card, ask questions, and order again — even months after the festival.",
@@ -104,7 +105,7 @@
         foot: "The Living Card · Dhafra Connect",
       },
       ar: {
-        platform: "ظفرة كونكت", dashboard: "لوحة المنتجين والموصّلين ←", lang: "English",
+        platform: "ظفرة كونكت", dashboard: "لوحة المنتجين والموصّلين ←", lang: "English", signIn: "تسجيل الدخول",
         eyebrow: "الظفرة · من المجتمع إلى المجتمع",
         title: "لكل منتج قصة.",
         lead: "اشترِ من منتج محلي واحمل معك بطاقة حية. امسحها لتتعرف على صانعها، وشاهد قصته تنبض على البطاقة، واسأل، واطلب مجدداً حتى بعد أشهر من المهرجان.",
@@ -144,7 +145,7 @@
           <div class="pcard-art" data-art="${p.id}">${p.media?.arFront ? `<img src="${esc(p.media.arFront)}" alt="">` : ""}</div>
           <div class="pcard-body">
             <div class="row"><strong class="grow">${esc(L(p.name))}</strong>${p.isSample ? `<span class="sample-badge">${T[lang].sample}</span>` : ""}</div>
-            <div class="small muted">${esc(L(p.tagline))} · ${esc(p.location)}</div>
+            <div class="small muted">${esc([L(p.tagline), p.location].filter(Boolean).join(" · "))}</div>
             ${photos.length ? `<div class="pcard-photos">${photos.map((x) => `<img src="${esc(x.image)}" alt="${esc(L(x.name))}">`).join("")}</div>` : ""}
             <div class="row" style="justify-content:space-between;margin-top:.6rem">
               <span class="small muted">${p.products.length} ${T[lang].products} · ${avail} ${T[lang].available}</span>
@@ -175,6 +176,10 @@
     };
 
     renderText();
+    // Signed in? Show the username instead of "Sign in".
+    api("/api/users/me").then(({ user }) => {
+      if (user) document.querySelector("#acctLink span").replaceWith(document.createTextNode("@" + user.username));
+    }).catch(() => {});
     list = await api("/api/producers");
     renderHero();
     renderProducers();

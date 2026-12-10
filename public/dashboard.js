@@ -37,7 +37,8 @@ async function uploadMedia(p, kind, blob, type, productId) {
 }
 
 async function loadAll() {
-  [producers, connectors] = await Promise.all([api("/api/producers"), api("/api/connectors")]);
+  // Staff get every producer (incl. ones awaiting approval); a producer account gets only its own.
+  [producers, connectors] = await Promise.all([api("/api/admin/producers-list"), api("/api/connectors")]);
   if (!producers.some((p) => p.id === current)) current = producers[0]?.id ?? null;
   document.getElementById("connectorSelect").innerHTML =
     `<option value="">None</option>` + connectors.map((c) => `<option value="${c.id}">${esc(c.name)} (${esc(c.area)})</option>`).join("");
@@ -116,9 +117,10 @@ async function overview() {
         <header class="ov-hero">
           <div class="ov-cardart" data-art="${p.id}">${p.media?.arFront ? `<img src="${esc(p.media.arFront)}" alt="Living Card front">` : ""}</div>
           <div class="ov-info">
-            <div class="row"><h2 style="margin:0">${esc(p.name.en)}</h2>${p.isSample ? '<span class="sample-badge">sample</span>' : ""}</div>
+            <div class="row"><h2 style="margin:0">${esc(p.name.en)}</h2>${p.isSample ? '<span class="sample-badge">sample</span>' : ""}
+              ${p.approved === false ? `<span class="pill open">⏳ awaiting approval</span>${isStaff ? `<button class="small green" data-approve="${p.id}">Approve &amp; list publicly</button>` : ""}` : ""}</div>
             <div class="muted"><span dir="rtl">${esc(p.name.ar)}</span></div>
-            <p class="muted small" style="margin:.4rem 0 .8rem">${esc(p.tagline.en)} · ${esc(p.location)}</p>
+            <p class="muted small" style="margin:.4rem 0 .8rem">${esc([p.tagline.en, p.location].filter(Boolean).join(" · "))}</p>
             <div class="row">
               <a class="btn small" href="/p/${p.slug}?src=link" target="_blank">Visitor page ↗</a>
               <a class="btn ghost small" href="/card/${p.slug}" target="_blank">Print card</a>
@@ -166,7 +168,7 @@ async function overview() {
                   <div class="small muted"><span dir="rtl">${esc(x.name.ar)}</span></div>
                   <div class="row" style="justify-content:space-between;margin-top:.4rem"><b>${x.price} ${esc(x.currency)}</b>${stockPill(x.availability)}</div>
                 </div>
-              </div>`).join("") || `<p class="muted small">No products yet.</p>`}
+              </div>`).join("") || `<p class="muted small">No products yet. <a href="#" data-goto="snap">Add your first one with 🎤📷 Speak &amp; Snap →</a></p>`}
           </div>
         </section>
       </article>`;
@@ -180,6 +182,12 @@ async function overview() {
     box.append(await drawCardFront(document.createElement("canvas"), p));
   }
   el.querySelectorAll("[data-goto]").forEach((a) => (a.onclick = (e) => (e.preventDefault(), show(a.dataset.goto))));
+  el.querySelectorAll("[data-approve]").forEach((b) => (b.onclick = async () => {
+    await api(`/api/producers/${b.dataset.approve}`, { method: "PATCH", body: { approved: true } });
+    toast("Approved: now listed on the public page");
+    await loadAll();
+    overview();
+  }));
 }
 
 async function inquiries() {
@@ -781,7 +789,7 @@ document.getElementById("registerForm").onsubmit = async (e) => {
 };
 
 document.getElementById("logout").onclick = async () => {
-  await api("/api/logout", { body: {} });
+  await Promise.all([api("/api/logout", { body: {} }), api("/api/users/logout", { body: {} })]);
   location.href = "/login";
 };
 
@@ -806,6 +814,13 @@ applySimple(Boolean(localStorage.getItem("lc_simple")));
 
 const me = await api("/api/me");
 uploadMode = me.uploadMode || "local";
+const isStaff = me.role === "staff";
+// Producer accounts: only their own producer; staff-only tabs hidden; show who is signed in.
+if (me.role === "producer") {
+  document.body.classList.add("producer-login");
+  current = me.producerId;
+  document.querySelector(".topbar .brand small").textContent = `Producer dashboard · @${me.username}`;
+}
 if (!me.authed) {
   location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
 } else {

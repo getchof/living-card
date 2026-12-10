@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>My account · The Living Card</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌴</text></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="landing">
+  <header class="topbar">
+    <a class="brand" href="/">The Living Card<small data-t="platform"></small></a>
+    <nav class="row">
+      <button class="ghost small" id="langBtn" style="color:#fff;border-color:#fff"></button>
+      <button class="ghost small hidden" id="logoutBtn" style="color:#fff;border-color:#fff" data-t="signOut"></button>
+    </nav>
+  </header>
+
+  <main class="wrap wide" id="app"><p class="muted">Loading…</p></main>
+
+  <script type="module">
+    import { api, esc, getLang, setLang, toast } from "/common.js";
+    import { drawCardFront } from "/cardart.js";
+
+    const T = {
+      en: {
+        platform: "Dhafra Connect", lang: "العربية", signOut: "Sign out",
+        welcomeTitle: "Your Living Cards, all in one place",
+        welcomeLead: "Create a free account to keep every producer you meet, see your orders and get told when the next harvest is ready. Only a username and password, no email needed.",
+        signIn: "Sign in", signUp: "Create account", username: "Username", password: "Password", displayName: "Your name (optional)",
+        userHint: "3–24 letters or numbers", passHint: "At least 6 characters",
+        haveAccount: "Already have an account?", noAccount: "New here?",
+        guest: "Or continue without an account →",
+        hello: "Welcome, {name}", helloLead: "Every card you scan while signed in is saved here.",
+        myCards: "My Living Cards", noCards: "You haven't scanned any cards yet. Pick a producer below or scan a card at the festival.",
+        visits: "visits", lastVisit: "last visit", open: "Open", ar: "AR", remove: "Remove", available: "available", products: "products",
+        myOrders: "My orders", noOrders: "No orders yet. Tap “Order again” on a producer's page.",
+        status: { new: "Sent to producer", contacted: "Producer contacted you", closed: "Completed" },
+        myWaiting: "Waiting for the harvest", noWaiting: "Tap “Notify me” on a product to be told when it's back.",
+        waitStatus: { waiting: "Waiting", notified: "Producer told you" },
+        discover: "Discover more producers", save: "☆ Save", saved: "Saved", anyProduct: "Any product",
+        sample: "sample", pod: "Made by a Person of Determination",
+        iAm: "I am a…", asVisitor: "🛍️ Visitor / customer", asProducer: "🌴 Producer",
+        producerName: "Farm or shop name (English)", producerNameAr: "Name in Arabic (optional)", location: "Location",
+        producerNote: "Your page goes live straight away. It's listed on the public homepage after a Community Connector approves it.",
+        producerDash: "Open my producer dashboard →",
+      },
+      ar: {
+        platform: "ظفرة كونكت", lang: "English", signOut: "تسجيل الخروج",
+        welcomeTitle: "بطاقاتك الحية في مكان واحد",
+        welcomeLead: "أنشئ حساباً مجانياً لتحتفظ بكل منتج تتعرف عليه، وتتابع طلباتك، وتعرف موعد الحصاد القادم. اسم مستخدم وكلمة مرور فقط، دون بريد إلكتروني.",
+        signIn: "تسجيل الدخول", signUp: "إنشاء حساب", username: "اسم المستخدم", password: "كلمة المرور", displayName: "اسمك (اختياري)",
+        userHint: "من ٣ إلى ٢٤ حرفاً أو رقماً (بالإنجليزية)", passHint: "٦ أحرف على الأقل",
+        haveAccount: "لديك حساب؟", noAccount: "جديد هنا؟",
+        guest: "أو تابع دون حساب ←",
+        hello: "أهلاً، {name}", helloLead: "كل بطاقة تمسحها وأنت مسجّل الدخول تُحفظ هنا.",
+        myCards: "بطاقاتي الحية", noCards: "لم تمسح أي بطاقة بعد. اختر منتجاً بالأسفل أو امسح بطاقة في المهرجان.",
+        visits: "زيارات", lastVisit: "آخر زيارة", open: "فتح", ar: "واقع معزز", remove: "إزالة", available: "متوفر", products: "منتجات",
+        myOrders: "طلباتي", noOrders: "لا توجد طلبات بعد. اضغط «اطلب مرة أخرى» في صفحة المنتج.",
+        status: { new: "أُرسل إلى المنتج", contacted: "تواصل معك المنتج", closed: "مكتمل" },
+        myWaiting: "بانتظار الحصاد", noWaiting: "اضغط «أبلغني» على منتج لتعرف عند توفره.",
+        waitStatus: { waiting: "بالانتظار", notified: "أبلغك المنتج" },
+        discover: "اكتشف منتجين آخرين", save: "☆ حفظ", saved: "محفوظ", anyProduct: "أي منتج",
+        sample: "تجريبي", pod: "صُنع بيد أحد أصحاب الهمم",
+        iAm: "أنا…", asVisitor: "🛍️ زائر / مشترٍ", asProducer: "🌴 منتج",
+        producerName: "اسم المزرعة أو المتجر (بالإنجليزية)", producerNameAr: "الاسم بالعربية (اختياري)", location: "الموقع",
+        producerNote: "صفحتك تعمل فوراً، وتظهر في الصفحة الرئيسية بعد موافقة أحد الموصّلين المجتمعيين.",
+        producerDash: "افتح لوحة المنتج الخاصة بي ←",
+      },
+    };
+    let lang = getLang();
+    let mode = new URLSearchParams(location.search).get("mode") === "signup" ? "signup" : "signin";
+    let role = new URLSearchParams(location.search).get("role") === "producer" ? "producer" : "visitor";
+    let data = null;
+    const t = (k) => T[lang][k] ?? T.en[k] ?? k;
+    const L = (o) => o?.[lang] || o?.en || "";
+    const when = (iso) => (iso ? new Date(iso).toLocaleDateString(lang === "ar" ? "ar-AE" : "en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+    const next = new URLSearchParams(location.search).get("next");
+
+    function chrome() {
+      setLang(lang);
+      for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+      document.getElementById("langBtn").textContent = t("lang");
+      document.getElementById("logoutBtn").classList.toggle("hidden", !data);
+    }
+
+    function authView() {
+      const up = mode === "signup";
+      document.getElementById("app").innerHTML = `
+        <section class="auth-grid">
+          <div>
+            <p class="eyebrow">${esc(t("platform"))}</p>
+            <h1 style="font-size:clamp(1.8rem,4vw,2.6rem);margin:0 0 .8rem">${esc(t("welcomeTitle"))}</h1>
+            <p class="lead">${esc(t("welcomeLead"))}</p>
+            <ul class="auth-perks">
+              <li>⭐ ${esc(t("myCards"))}</li><li>🛍️ ${esc(t("myOrders"))}</li><li>🔔 ${esc(t("myWaiting"))}</li>
+            </ul>
+          </div>
+          <form class="card auth-card" id="authForm" autocomplete="on">
+            <div class="auth-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected="${!up}" class="${up ? "ghost" : ""}" data-mode="signin">${esc(t("signIn"))}</button>
+              <button type="button" role="tab" aria-selected="${up}" class="${up ? "" : "ghost"}" data-mode="signup">${esc(t("signUp"))}</button>
+            </div>
+            ${up ? `
+              <label>${esc(t("iAm"))}</label>
+              <div class="row role-pick">
+                <button type="button" class="${role === "visitor" ? "" : "ghost"} small" data-role="visitor">${esc(t("asVisitor"))}</button>
+                <button type="button" class="${role === "producer" ? "" : "ghost"} small" data-role="producer">${esc(t("asProducer"))}</button>
+              </div>
+              ${role === "producer" ? `
+                <label for="pn">${esc(t("producerName"))}</label><input id="pn" name="producerName" required minlength="2" />
+                <label for="pna">${esc(t("producerNameAr"))}</label><input id="pna" name="producerNameAr" dir="rtl" />
+                <label for="loc">${esc(t("location"))}</label><input id="loc" name="location" value="Al Dhafra" />
+                <p class="small muted">${esc(t("producerNote"))}</p>` : ""}` : ""}
+            <label for="u">${esc(t("username"))}</label>
+            <input id="u" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" />
+            ${up ? `<div class="small muted">${esc(t("userHint"))}</div>` : ""}
+            ${up ? `<label for="dn">${esc(t("displayName"))}</label><input id="dn" name="displayName" autocomplete="name" />` : ""}
+            <label for="pw">${esc(t("password"))}</label>
+            <input id="pw" name="password" type="password" required minlength="${up ? 6 : 1}" autocomplete="${up ? "new-password" : "current-password"}" dir="ltr" />
+            ${up ? `<div class="small muted">${esc(t("passHint"))}</div>` : ""}
+            <p id="err" class="small" style="color:var(--bad);min-height:1.2em"></p>
+            <button class="big" style="width:100%">${esc(t(up ? "signUp" : "signIn"))}</button>
+            <p class="small muted" style="text-align:center;margin-top:.8rem">
+              ${esc(t(up ? "haveAccount" : "noAccount"))} <a href="#" data-mode="${up ? "signin" : "signup"}">${esc(t(up ? "signIn" : "signUp"))}</a>
+            </p>
+            <p class="small" style="text-align:center"><a href="/">${esc(t("guest"))}</a></p>
+          </form>
+        </section>`;
+      document.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); mode = b.dataset.mode; authView(); }));
+      document.querySelectorAll("[data-role]").forEach((b) => (b.onclick = () => { role = b.dataset.role; authView(); }));
+      document.getElementById("authForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const asProducer = up && role === "producer";
+        try {
+          const r = await api(asProducer ? "/api/users/signup-producer" : up ? "/api/users/signup" : "/api/users/login", {
+            body: {
+              username: f.username.value, password: f.password.value, displayName: f.displayName?.value,
+              producerName: f.producerName?.value, producerNameAr: f.producerNameAr?.value, location: f.location?.value,
+            },
+          });
+          if (r.user?.role === "producer") return (location.href = "/dashboard");
+          if (next && next.startsWith("/") && !next.startsWith("//")) return (location.href = next);
+          await load();
+        } catch (err) {
+          document.getElementById("err").textContent = err.message;
+        }
+      };
+      document.getElementById("u").focus();
+    }
+
+    const cardHtml = (c, saved) => {
+      const avail = c.products.filter((x) => x.availability !== "out").length;
+      return `
+      <article class="pcard my-card">
+        <a class="pcard-art" data-art="${c.id}" href="/p/${c.slug}?src=link">${c.media.arFront ? `<img src="${esc(c.media.arFront)}" alt="">` : ""}</a>
+        <div class="pcard-body">
+          <div class="row"><strong class="grow">${esc(L(c.name))}</strong>${c.isSample ? `<span class="sample-badge">${esc(t("sample"))}</span>` : ""}</div>
+          <div class="small muted">${esc([L(c.tagline), c.location].filter(Boolean).join(" · "))}</div>
+          ${c.podMaker ? `<div class="small" style="margin-top:.3rem"><span class="pod-badge">💜 ${esc(t("pod"))}</span></div>` : ""}
+          ${c.products.some((x) => x.image) ? `<div class="pcard-photos">${c.products.filter((x) => x.image).slice(0, 3).map((x) => `<img src="${esc(x.image)}" alt="${esc(L(x.name))}">`).join("")}</div>` : ""}
+          <div class="small muted" style="margin-top:.5rem">${c.products.length} ${esc(t("products"))} · ${avail} ${esc(t("available"))}${saved && c.visits ? ` · ${c.visits} ${esc(t("visits"))} · ${esc(t("lastVisit"))} ${when(c.lastVisit)}` : ""}</div>
+          <div class="row" style="margin-top:.7rem">
+            <a class="btn small" href="/p/${c.slug}?src=link">${esc(t("open"))}</a>
+            ${c.media.arMind ? `<a class="btn ghost small" href="/ar/${c.slug}">${esc(t("ar"))}</a>` : ""}
+            <span class="grow"></span>
+            ${saved
+              ? `<button class="ghost small" data-remove="${c.id}">${esc(t("remove"))}</button>`
+              : `<button class="ghost small" data-save="${c.slug}">${esc(t("save"))}</button>`}
+          </div>
+        </div>
+      </article>`;
+    };
+
+    function accountView() {
+      const d = data;
+      document.getElementById("app").innerHTML = `
+        <section class="acct-hero">
+          <div class="acct-avatar" aria-hidden="true">${esc((d.user.displayName || d.user.username).slice(0, 1).toUpperCase())}</div>
+          <div class="grow"><h1 style="margin:0">${esc(t("hello").replace("{name}", d.user.displayName))}</h1>
+            <p class="muted" style="margin:.2rem 0 0">@${esc(d.user.username)} · ${esc(t("helloLead"))}</p></div>
+          ${d.user.role === "producer" ? `<a class="btn" href="/dashboard">${esc(t("producerDash"))}</a>` : ""}
+        </section>
+
+        <h2 class="section-title" style="margin-top:1.6rem">⭐ ${esc(t("myCards"))} <span class="muted small">(${d.cards.length})</span></h2>
+        ${d.cards.length ? `<div class="producer-grid">${d.cards.map((c) => cardHtml(c, true)).join("")}</div>` : `<div class="card muted">${esc(t("noCards"))}</div>`}
+
+        <div class="acct-cols">
+          <section>
+            <h2 class="section-title">🛍️ ${esc(t("myOrders"))}</h2>
+            <div class="card">${d.orders.length ? d.orders.map((o) => `
+              <div class="mini-row">
+                <div class="grow"><strong>${esc(o.productName ?? "—")}</strong> × ${o.quantity}
+                  <div class="small muted">${esc(L(o.producer))} · ${when(o.createdAt)}</div></div>
+                <span class="pill ${o.status}">${esc(t("status")[o.status] ?? o.status)}</span>
+              </div>`).join("") : `<p class="muted">${esc(t("noOrders"))}</p>`}</div>
+          </section>
+          <section>
+            <h2 class="section-title">🔔 ${esc(t("myWaiting"))}</h2>
+            <div class="card">${d.waiting.length ? d.waiting.map((w) => `
+              <div class="mini-row">
+                <div class="grow"><strong>${esc(w.productName ?? t("anyProduct"))}</strong>
+                  <div class="small muted">${esc(L(w.producer))} · ${when(w.createdAt)}</div></div>
+                <span class="pill ${w.status === "waiting" ? "open" : "contacted"}">${esc(t("waitStatus")[w.status] ?? w.status)}</span>
+              </div>`).join("") : `<p class="muted">${esc(t("noWaiting"))}</p>`}</div>
+          </section>
+        </div>
+
+        ${d.discover.length ? `<h2 class="section-title">${esc(t("discover"))}</h2><div class="producer-grid">${d.discover.map((c) => cardHtml(c, false)).join("")}</div>` : ""}`;
+
+      for (const el of document.querySelectorAll(".pcard-art:empty")) {
+        const c = [...d.cards, ...d.discover].find((x) => x.id === el.dataset.art);
+        drawCardFront(document.createElement("canvas"), c).then((cv) => el.append(cv));
+      }
+      document.querySelectorAll("[data-save]").forEach((b) => (b.onclick = async () => { await api("/api/users/me/cards", { body: { slug: b.dataset.save } }); toast(t("saved")); load(); }));
+      document.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = async () => { await api(`/api/users/me/cards/${b.dataset.remove}`, { method: "DELETE" }); load(); }));
+    }
+
+    async function load() {
+      try {
+        data = await api("/api/users/me/overview");
+      } catch {
+        data = null;
+      }
+      chrome();
+      data ? accountView() : authView();
+    }
+
+    document.getElementById("langBtn").onclick = () => { lang = lang === "ar" ? "en" : "ar"; chrome(); data ? accountView() : authView(); };
+    document.getElementById("logoutBtn").onclick = async () => { await api("/api/users/logout", { body: {} }); data = null; mode = "signin"; chrome(); authView(); };
+    load();
+  </script>
+</body>
+</html>
