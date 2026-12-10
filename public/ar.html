@@ -15,7 +15,11 @@
     .ar-top a, .ar-top button, .ar-top .btn.ghost { color: #fff; border-color: #fff; }
     .ar-hint { position: fixed; top: 40%; inset-inline: 0; z-index: 4; text-align: center; color: #fff; text-shadow: 0 1px 4px #000; padding: 1rem; pointer-events: none; }
     .ar-hint .frame { width: 70vw; max-width: 340px; aspect-ratio: 85.6/54; margin: 0 auto 1rem; border: 3px dashed #fffa; border-radius: 12px; }
-    .ar-panel { position: fixed; bottom: 0; inset-inline: 0; z-index: 5; background: #fffffff2; color: var(--ink); border-radius: 16px 16px 0 0; padding: .9rem 1rem 1.1rem; transform: translateY(110%); transition: transform .3s; }
+    .ar-panel { position: fixed; bottom: 0; inset-inline: 0; z-index: 5; background: #2b1a10cc; padding: .55rem .7rem calc(.55rem + env(safe-area-inset-bottom)); transform: translateY(110%); transition: transform .3s; }
+    .ar-bar { display: flex; gap: .5rem; align-items: center; justify-content: center; }
+    .ar-bar .btn.ghost { color: #fff; border-color: #fff; }
+    .ar-hint.lost { top: auto; bottom: 4.5rem; }
+    .ar-hint.lost .frame { display: none; }
     .ar-panel.show { transform: none; }
     .captions { position: fixed; bottom: 46%; inset-inline: 5%; z-index: 5; text-align: center; pointer-events: none; }
     .captions span { background: #000c; color: #fff; padding: .2rem .5rem; border-radius: 6px; font-size: 1.05rem; line-height: 1.7; box-decoration-break: clone; -webkit-box-decoration-break: clone; }

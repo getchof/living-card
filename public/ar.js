@@ -24,20 +24,20 @@ function labels() {
 
 function renderPanel() {
   if (!producer) return;
+  // Slim bar so the camera view (and the card) stays visible.
   $("panel").innerHTML = `
-    <div class="row"><strong class="grow">${esc(L(producer.name))}</strong>
-      ${video ? `<button class="small green" id="sound">${esc(t("arSound"))}</button>` : ""}</div>
-    <p class="small" style="margin:.4rem 0 .8rem">${esc(L(producer.story))}</p>
-    <div class="row">
-      <a class="btn" href="/p/${slug}?src=ar&from=ar#order">${esc(t("orderAgain"))}</a>
-      <a class="btn ghost" href="/p/${slug}?src=ar&from=ar#chat">${esc(t("arAsk"))}</a>
+    <div class="ar-bar">
+      ${video ? `<button class="small green" id="sound">${video.muted ? "🔊" : "🔇"}</button>` : ""}
+      <a class="btn small" href="/p/${slug}?src=ar&from=ar#order">${esc(t("orderAgain"))}</a>
+      <a class="btn ghost small" href="/p/${slug}?src=ar&from=ar#chat">${esc(t("arAsk"))}</a>
     </div>`;
   const sound = $("sound");
   if (sound)
     sound.onclick = () => {
-      video.muted = false;
-      video.play();
-      sound.remove();
+      // Only toggles sound; the video itself plays only while the card is tracked.
+      video.muted = !video.muted;
+      if (found) video.play().catch(() => {});
+      renderPanel();
     };
 }
 
@@ -79,7 +79,7 @@ function buildScene() {
        <a-text value="${esc(producer.name.en).replace(/;/g, ",")}" align="center" color="#c58b3a" width="0.9" position="0 -0.06 0.02"></a-text>`;
 
   $("stage").innerHTML = `
-    <a-scene mindar-image="imageTargetSrc: ${producer.media.arMind}; uiScanning: no; uiError: no; filterMinCF: 0.0001; filterBeta: 0.001"
+    <a-scene mindar-image="imageTargetSrc: ${producer.media.arMind}; uiScanning: no; uiError: no; filterMinCF: 0.0001; filterBeta: 0.001; missTolerance: 12; warmupTolerance: 3"
       color-space="sRGB" renderer="colorManagement: true" vr-mode-ui="enabled: false"
       device-orientation-permission-ui="enabled: false" embedded style="width:100%;height:100%">
       <a-assets timeout="15000">
@@ -103,7 +103,9 @@ function buildScene() {
   });
   target.addEventListener("targetLost", () => {
     found = false;
+    // Keep the slim bar; show a small "point at the card again" hint instead of the big frame.
     $("hint").classList.remove("hidden");
+    $("hint").classList.add("lost");
     video?.pause();
     showCue();
   });
