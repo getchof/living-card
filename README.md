@@ -1,5 +1,7 @@
 # The Living Card · Dhafra Connect
 
+**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (password `dhafra-demo`)
+
 A QR + AR + AI community commerce platform for Al Dhafra producers.
 
 Every producer gets a Living Card. Visitors scan it at the festival, and the card comes to life: the producer's video plays on top of it in AR, with Arabic/English captions. Visitors can ask an AI assistant about the products and send an "order again" request. Months later, at home, the same card still works. Young **Community Connectors** register producers, record their videos, and answer the questions the AI can't.
