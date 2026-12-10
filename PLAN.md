@@ -44,9 +44,9 @@ Screenshots are in [`docs/screenshots/`](docs/screenshots/).
 
 - [x] Deploy to a public HTTPS address so judges can scan real cards (Vercel + Neon Postgres + Vercel Blob)
 - [x] Test the AI assistant end to end with the live API (Google Gemini)
-- [ ] Test AR on real phones (iPhone Safari, Android Chrome) with a printed card
-- [ ] Print the first set of Living Cards for the sample producer
-- [ ] Record a meet-the-maker video for the demo producer, clearly marked as a demo
+- [x] Test AR on real phones with a printed card (iPhone, Honor Android)
+- [x] Print the first set of Living Cards for the sample producer
+- [x] Meet-the-maker video for the demo producer, clearly marked as a demo (animated sample with music, narration and AR/EN subtitles)
 
 ## By 19 December (final MVP)
 
