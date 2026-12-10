@@ -1,0 +1,169 @@
+<!doctype html>
+<!--
+  Generates the demo producer's "meet the maker" video (motion graphics, ~30 s).
+  Open in Chrome and click "Record", or let scripts drive window.record().
+  The result is clearly marked SAMPLE; replace it with a real producer video.
+-->
+<html>
+<head><meta charset="utf-8"><title>Sample video generator</title></head>
+<body style="margin:0;background:#222;color:#fff;font-family:sans-serif">
+<canvas id="c" width="1280" height="720" style="width:100%;max-width:1280px;display:block"></canvas>
+<p style="padding:8px"><button id="rec">Record</button> <span id="st"></span></p>
+<script>
+const W = 1280, H = 720, DURATION = 30;
+const c = document.getElementById("c"), ctx = c.getContext("2d");
+const SADU = ["#8b1e1e", "#1d1a17", "#f2ebe0", "#c58b3a", "#2f5d3a"];
+const ease = (t) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
+const fade = (t, a, b, f = 0.6) => Math.min(ease((t - a) / f), ease((b - t) / f));
+
+function sadu(y, h, shift) {
+  for (let i = 0; i < 4; i++) {
+    const by = y + (i * h) / 4, bh = h / 4;
+    ctx.fillStyle = SADU[i % 2 ? 1 : 0]; ctx.fillRect(0, by, W, bh);
+    ctx.fillStyle = SADU[[3, 2, 4, 3][i]];
+    const step = bh * 1.4;
+    for (let x = -step + ((shift * (i % 2 ? -1 : 1)) % step); x < W + step; x += step) {
+      ctx.beginPath();
+      if (i % 2) { ctx.moveTo(x + step / 2, by + 3); ctx.lineTo(x + step * 0.9, by + bh / 2); ctx.lineTo(x + step / 2, by + bh - 3); ctx.lineTo(x + step * 0.1, by + bh / 2); }
+      else { ctx.moveTo(x, by + bh); ctx.lineTo(x + step / 2, by + 2); ctx.lineTo(x + step, by + bh); }
+      ctx.fill();
+    }
+  }
+}
+
+function sky(t, k) {
+  // dawn orange -> clear day blue (interpolate in RGB to avoid hue passing through green)
+  const mix = (a, b) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  const top = mix([232, 140, 84], [120, 180, 220]), bottom = mix([248, 200, 140], [236, 222, 196]);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, `rgb(${top})`); g.addColorStop(1, `rgb(${bottom})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+function sun(x, y, r) {
+  ctx.fillStyle = "#fff1c4"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.fillStyle = "#fff1c455"; ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, 7); ctx.fill();
+}
+
+function dunes(t, base) {
+  [["#d9a45b", 0, 1], ["#c58b3a", 60, 0.7], ["#a96f2b", 120, 0.45]].forEach(([col, off, sp]) => {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 20) ctx.lineTo(x, base + off + Math.sin(x / 180 + t * 0.15 * sp + off) * 30);
+    ctx.lineTo(W, H); ctx.fill();
+  });
+}
+
+function palm(x, y, s, sway, dates = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.strokeStyle = "#5a3a1e"; ctx.lineWidth = 16; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(20 + sway * 10, -150, 10 + sway * 14, -300); ctx.stroke();
+  for (let k = 0; k < 9; k++) { ctx.strokeStyle = "#4a2f17"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-8, -30 * k - 10); ctx.lineTo(8 + sway * k, -30 * k - 16); ctx.stroke(); }
+  ctx.translate(10 + sway * 14, -300);
+  for (let i = 0; i < 9; i++) {
+    const a = -Math.PI + (i / 8) * Math.PI + sway * 0.08;
+    ctx.strokeStyle = i % 2 ? "#2f5d3a" : "#3f7a4a"; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(Math.cos(a) * 90, Math.sin(a) * 90 - 40, Math.cos(a) * 170, Math.sin(a) * 120 + 40); ctx.stroke();
+  }
+  if (dates > 0) {
+    for (let side = -1; side <= 1; side += 2)
+      for (let i = 0; i < 14 * dates; i++) {
+        const dx = side * (18 + (i % 4) * 11), dy = 20 + Math.floor(i / 4) * 14;
+        ctx.fillStyle = i % 3 ? "#7b3f1d" : "#a0592c"; ctx.beginPath(); ctx.ellipse(dx, dy, 7, 10, 0, 0, 7); ctx.fill();
+      }
+  }
+  ctx.restore();
+}
+
+function caption(text, sub, alpha) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = "#2b1a10cc"; ctx.fillRect(60, 70, W - 120, sub ? 130 : 90);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 50px system-ui, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(text, W / 2, 132);
+  if (sub) { ctx.fillStyle = "#e9d6b8"; ctx.font = "bold 40px 'Segoe UI', Tahoma, sans-serif"; ctx.fillText(sub, W / 2, 182); }
+  ctx.globalAlpha = 1;
+}
+
+function badge() {
+  ctx.fillStyle = "#fff3cdee"; ctx.fillRect(W - 300, H - 64, 280, 44);
+  ctx.fillStyle = "#6b4e00"; ctx.font = "bold 22px system-ui, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("SAMPLE · DEMO VIDEO", W - 160, H - 34);
+}
+
+function scene(t) {
+  ctx.clearRect(0, 0, W, H);
+  if (t < 5) { // 1. Title
+    ctx.fillStyle = "#2b1a10"; ctx.fillRect(0, 0, W, H);
+    sadu(0, 140, t * 40); sadu(H - 140, 140, -t * 40);
+    ctx.globalAlpha = ease(t / 1.2);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "bold 72px system-ui, sans-serif";
+    ctx.fillText("Sample Date Farm", W / 2, 330);
+    ctx.font = "bold 58px 'Segoe UI', Tahoma, sans-serif"; ctx.fillStyle = "#e9d6b8";
+    ctx.fillText("مزرعة تمور تجريبية", W / 2, 420);
+    ctx.font = "28px system-ui, sans-serif"; ctx.fillStyle = "#c58b3a";
+    ctx.fillText("Meet the maker · The Living Card", W / 2, 480);
+    ctx.globalAlpha = 1;
+  } else if (t < 11) { // 2. Liwa sunrise
+    const k = ease((t - 5) / 6);
+    sky(t, k); sun(W * 0.72, 470 - k * 260, 70); dunes(t, 470);
+    palm(260, 600, 0.9, Math.sin(t * 1.5)); palm(420, 640, 0.65, Math.sin(t * 1.3 + 1));
+    caption("Liwa oasis, Al Dhafra", "واحة ليوا، الظفرة", fade(t, 5.3, 11));
+  } else if (t < 17) { // 3. Harvest
+    sky(t, 1); sun(W * 0.8, 160, 60); dunes(t, 540);
+    palm(W / 2 - 40, 810, 1.4, Math.sin(t * 1.2), ease((t - 11) / 3));
+    caption("Hand-harvested every summer", "نحصد يدوياً كل صيف", fade(t, 11.3, 17));
+  } else if (t < 23) { // 4. Sorting into the box
+    ctx.fillStyle = "#f6efe4"; ctx.fillRect(0, 0, W, H); sadu(H - 90, 90, t * 30);
+    ctx.fillStyle = "#8b5a2b"; ctx.fillRect(W / 2 - 220, 430, 440, 170);
+    ctx.fillStyle = "#a0592c"; ctx.fillRect(W / 2 - 240, 410, 480, 34);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 30px system-ui"; ctx.textAlign = "center"; ctx.fillText("KHALAS · 1 kg", W / 2, 530);
+    for (let i = 0; i < 24; i++) {
+      const start = 17 + i * 0.2, p = ease((t - start) / 0.9);
+      if (t < start) continue;
+      const x = W / 2 - 180 + (i % 8) * 52, y = -30 + p * (420 - (Math.floor(i / 8) * 18) + 30);
+      ctx.fillStyle = i % 3 ? "#7b3f1d" : "#a0592c"; ctx.beginPath(); ctx.ellipse(x, y, 16, 24, 0.3, 0, 7); ctx.fill();
+    }
+    caption("Sorted on the farm, no added sugar", "نفرزها في المزرعة، بلا سكر مضاف", fade(t, 17.3, 23));
+  } else { // 5. Living Card
+    ctx.fillStyle = "#2b1a10"; ctx.fillRect(0, 0, W, H);
+    const k = ease((t - 23) / 1.5);
+    ctx.save(); ctx.translate(W / 2 - 170, 430); ctx.rotate(-0.08 * k);
+    ctx.fillStyle = "#fff"; ctx.fillRect(-170, -110, 340, 215);
+    ctx.save(); ctx.beginPath(); ctx.rect(-170, -110, 340, 150); ctx.clip(); ctx.translate(-170, -110); ctx.scale(340 / W, 150 / 140); sadu(0, 140, t * 20); ctx.restore();
+    ctx.fillStyle = "#2b1a10"; ctx.font = "bold 22px system-ui"; ctx.textAlign = "left"; ctx.fillText("Sample Date Farm", -155, 80);
+    ctx.restore();
+    // phone with QR
+    ctx.save(); ctx.translate(W / 2 + 230, 420 - k * 20);
+    ctx.fillStyle = "#111"; ctx.fillRect(-110, -200, 220, 400); ctx.fillStyle = "#fff"; ctx.fillRect(-96, -180, 192, 360);
+    for (let i = 0; i < 11; i++) for (let j = 0; j < 11; j++) if ((i * 7 + j * 3 + i * j) % 3 === 0 || i < 3 && j < 3 || i < 3 && j > 7 || i > 7 && j < 3) { ctx.fillStyle = "#111"; ctx.fillRect(-77 + i * 14, -120 + j * 14, 13, 13); }
+    ctx.fillStyle = "#3f6b4a"; ctx.fillRect(-80, 70, 160, 46); ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui"; ctx.textAlign = "center"; ctx.fillText("Order again", 0, 100);
+    ctx.restore();
+    caption("Scan your Living Card to reorder from home", "امسح بطاقتك الحية لتطلب من منزلك", fade(t, 23.3, 30.5));
+  }
+  badge();
+}
+
+let start = null;
+function loop(now) { if (start === null) start = now; scene(Math.min(DURATION, (now - start) / 1000)); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+
+window.record = async () => {
+  const type = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
+  const rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 1_200_000 });
+  const chunks = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  start = null; rec.start(1000);
+  await new Promise((r) => setTimeout(r, DURATION * 1000 + 300));
+  rec.stop(); await new Promise((r) => (rec.onstop = r));
+  return { type, blob: new Blob(chunks, { type: type.split(";")[0] }) };
+};
+document.getElementById("rec").onclick = async () => {
+  document.getElementById("st").textContent = "Recording 30 s…";
+  const { type, blob } = await window.record();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `sample-date-farm.${type.includes("mp4") ? "mp4" : "webm"}`; a.click();
+  document.getElementById("st").textContent = "Done";
+};
+</script>
+</body>
+</html>
