@@ -26,7 +26,7 @@ The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is
 
 `npm run reset-data` wipes all data and uploads. The next start reloads the sample producer from `data/seed.json`.
 
-**Sample video.** The demo producer ships with a 30-second animated "meet the maker" video (`public/sample-media/sample-date-farm.mp4`) and English/Arabic subtitles. It is code-generated motion graphics, not real footage, and it is labelled "SAMPLE · DEMO VIDEO" on screen. To change it, edit `scripts/sample-video.html`, open it in Chrome, and click **Record**. Real producers should upload their own video in the dashboard.
+**Sample video.** The demo producer ships with a 30-second animated "meet the maker" video (`public/sample-media/sample-date-farm.mp4`) and English/Arabic subtitles. It is code-generated motion graphics, not real footage, and it is labelled "SAMPLE · DEMO VIDEO" on screen. It has original background music (oud-style melody, drone and darbuka, synthesised with Web Audio) and English narration made with Windows text-to-speech (`scripts/narration/`). To change it, edit `scripts/sample-video.html`, open it in Chrome, pick the narration files, and click **Record**. Real producers should upload their own video in the dashboard.
 
 ## Set up a producer (about 10 minutes, done by a Connector)
 
