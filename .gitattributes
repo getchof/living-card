@@ -1,0 +1,4 @@
+public/vendor/** -text
+*.mp4 binary
+*.wav binary
+*.png binary
