@@ -358,7 +358,8 @@ app.get("/api/admin/producers-list", requireAccess, h(async (req, res) => {
   res.json(await Promise.all(all.filter((p) => owns(req, p.id)).map(publicProducer)));
 }));
 
-// Producer sign-up: creates the producer profile (awaiting staff approval before it's listed) + the account.
+// Producer sign-up: creates the producer profile (listed publicly straight away) + the account.
+// Staff can still hide a producer from the public list (approved: false) if needed.
 app.post("/api/users/signup-producer", rateLimit("signup", 10), h(async (req, res) => {
   const b = req.body || {};
   const nameEn = String(b.producerName ?? "").trim().slice(0, 60);
@@ -371,7 +372,7 @@ app.post("/api/users/signup-producer", rateLimit("signup", 10), h(async (req, re
         id: newId("pro"),
         slug,
         isSample: false,
-        approved: false,
+        approved: true,
         name: bilingual({ en: nameEn, ar: String(b.producerNameAr ?? "").trim().slice(0, 60) }),
         tagline: bilingual(""),
         story: bilingual(""),

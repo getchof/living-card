@@ -43,8 +43,8 @@ Al Dhafra's producers (date farmers, honey makers, Sadu weavers) meet thousands 
 ## Accounts: try it yourself
 
 - **As a visitor:** sign up with only a username and password (no email). Every card you scan is saved to **My Living Cards**, and **My account** shows your orders with their status ("Sent to producer" → "Producer contacted you" → "Completed") and your harvest waiting list.
-- **As a producer:** sign up with your farm or shop name, and you land in your own dashboard. It shows only your products, orders, waiting list and stats. Add a product with Speak & Snap, then open your visitor page. New producers appear on the public homepage after a Community Connector approves them.
-- **Staff / Community Connectors** use the shared staff password. They see all producers and approve new ones.
+- **As a producer:** sign up with your farm or shop name, and you land in your own dashboard. It shows only your products, orders, waiting list and stats. Add a product with Speak & Snap, then open your visitor page. New producers appear on the public homepage straight away.
+- **Staff / Community Connectors** use the shared staff password. They see all producers and can hide one from the public list if needed (moderation).
 
 Passwords are stored hashed (scrypt with salt). A producer account can never see or change another producer's data; we checked this with 30 automated access tests.
 
