@@ -37,7 +37,7 @@ async function uploadMedia(p, kind, blob, type, productId) {
 }
 
 async function loadAll() {
-  // Staff get every producer (incl. ones awaiting approval); a producer account gets only its own.
+  // Staff get every producer (incl. hidden ones); a producer account gets only its own.
   [producers, connectors] = await Promise.all([api("/api/admin/producers-list"), api("/api/connectors")]);
   if (!producers.some((p) => p.id === current)) current = producers[0]?.id ?? null;
   document.getElementById("connectorSelect").innerHTML =
@@ -118,7 +118,8 @@ async function overview() {
           <div class="ov-cardart" data-art="${p.id}">${p.media?.arFront ? `<img src="${esc(p.media.arFront)}" alt="Living Card front">` : ""}</div>
           <div class="ov-info">
             <div class="row"><h2 style="margin:0">${esc(p.name.en)}</h2>${p.isSample ? '<span class="sample-badge">sample</span>' : ""}
-              ${p.approved === false ? `<span class="pill open">⏳ awaiting approval</span>${isStaff ? `<button class="small green" data-approve="${p.id}">Approve &amp; list publicly</button>` : ""}` : ""}</div>
+              ${p.approved === false ? `<span class="pill open">🙈 hidden from public list</span>` : ""}
+              ${isStaff ? `<button class="small ghost" data-listed="${p.id}" data-show="${p.approved === false}">${p.approved === false ? "Show on public list" : "Hide from public list"}</button>` : ""}</div>
             <div class="muted"><span dir="rtl">${esc(p.name.ar)}</span></div>
             <p class="muted small" style="margin:.4rem 0 .8rem">${esc([p.tagline.en, p.location].filter(Boolean).join(" · "))}</p>
             <div class="row">
@@ -182,9 +183,11 @@ async function overview() {
     box.append(await drawCardFront(document.createElement("canvas"), p));
   }
   el.querySelectorAll("[data-goto]").forEach((a) => (a.onclick = (e) => (e.preventDefault(), show(a.dataset.goto))));
-  el.querySelectorAll("[data-approve]").forEach((b) => (b.onclick = async () => {
-    await api(`/api/producers/${b.dataset.approve}`, { method: "PATCH", body: { approved: true } });
-    toast("Approved: now listed on the public page");
+  // Staff moderation: hide or show a producer on the public homepage list.
+  el.querySelectorAll("[data-listed]").forEach((b) => (b.onclick = async () => {
+    const show = b.dataset.show === "true";
+    await api(`/api/producers/${b.dataset.listed}`, { method: "PATCH", body: { approved: show } });
+    toast(show ? "Shown on the public list" : "Hidden from the public list");
     await loadAll();
     overview();
   }));
