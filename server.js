@@ -6,14 +6,17 @@ import { db, newId, slugify, UPLOAD_DIR } from "./lib/db.js";
 import { ask, aiStatus } from "./lib/assistant.js";
 import { login, logout, isAuthed, requireAuth, rateLimit, usingDevPassword, loginDisabled } from "./lib/auth.js";
 import { blobEnabled, blobUploadRoute, isBlobUrl, UPLOAD_KINDS, PRODUCER_KINDS } from "./lib/storage.js";
-import { CATEGORIES, MIN_PEERS, priceGuide } from "./lib/pricing.js";
+import { CATEGORIES, MIN_PEERS, priceGuide, marketRange } from "./lib/pricing.js";
+import { draftListing } from "./lib/listing.js";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.resolve("public");
 
 app.set("trust proxy", 1); // correct https/IP behind Vercel, Render, ngrok, etc.
-app.use(express.json({ limit: "300kb" }));
+// Small JSON bodies everywhere, except Speak & Snap which carries a photo (it sets its own limit).
+const smallJson = express.json({ limit: "300kb" });
+app.use((req, res, next) => (req.path.startsWith("/api/admin/listing-draft/") ? next() : smallJson(req, res, next)));
 // Locally Express serves public/; on Vercel the CDN does (express.static is ignored there).
 app.use(express.static(PUBLIC, { extensions: ["html"] }));
 if (!blobEnabled) app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "1h" }));
@@ -163,6 +166,8 @@ app.patch("/api/producers/:slug", requireAuth, h(async (req, res) => {
   if (b.whatsapp !== undefined) patch.whatsapp = String(b.whatsapp).replace(/[^\d]/g, "");
   if (Array.isArray(b.approvedFacts)) patch.approvedFacts = b.approvedFacts.map(String).filter((s) => s.trim());
   if (b.subtitles) patch.subtitles = { en: String(b.subtitles.en ?? ""), ar: String(b.subtitles.ar ?? "") };
+  // Opt-in only: shows a "Made by a Person of Determination" badge if the producer chooses it.
+  if (b.podMaker !== undefined) patch.podMaker = Boolean(b.podMaker);
   res.json(await db.update("producers", producer.id, patch));
 }));
 
@@ -406,10 +411,64 @@ app.patch("/api/handovers/:id", requireAuth, h(async (req, res) => {
 
 app.get("/api/connectors", requireAuth, h(async (_req, res) => res.json(await db.all("connectors"))));
 
+// ---------- Speak & Snap: photo + voice → bilingual listing draft (staff) ----------
+app.post("/api/admin/listing-draft/:slug", requireAuth, express.json({ limit: "4mb" }), h(async (req, res) => {
+  const producer = await requireProducer(req, res);
+  if (!producer) return;
+  const { transcript = "", imageBase64 = "", imageType = "image/jpeg" } = req.body || {};
+  if (!String(transcript).trim() && !imageBase64) return res.status(400).json({ error: "Add a photo or describe the product" });
+  if (imageBase64 && !/^image\/(jpeg|png|webp)$/.test(imageType)) return res.status(415).json({ error: "Photo must be JPG, PNG or WebP" });
+  const draft = await draftListing({ transcript: String(transcript).slice(0, 3000), imageBase64, imageType });
+  const market = marketRange(await db.all("products"), { category: draft.category, size: draft.size, name: draft.name_en }, producer.id);
+  res.json({ draft, market });
+}));
+
+// ---------- "Notify me at harvest" ----------
+app.post("/api/subscriptions", rateLimit("subscribe", 10), h(async (req, res) => {
+  const b = req.body || {};
+  const producer = await bySlug(b.slug);
+  if (!producer) return res.status(400).json({ error: "Unknown producer" });
+  const contact = String(b.contact || "").trim().slice(0, 100);
+  if (!contact) return res.status(400).json({ error: "Phone or email is required" });
+  if (!b.consent) return res.status(400).json({ error: "Please agree to be contacted" });
+  const product = b.productId ? await db.find("products", (p) => p.id === b.productId && p.producerId === producer.id) : null;
+  const dup = await db.find("subscriptions", (s) => s.producerId === producer.id && s.contact === contact && s.productId === (product?.id ?? null) && s.status === "waiting");
+  if (dup) return res.json({ id: dup.id, status: dup.status });
+  const row = await db.insert("subscriptions", {
+    id: newId("sub"),
+    producerId: producer.id,
+    productId: product?.id ?? null,
+    productName: product?.name.en ?? null,
+    contact,
+    lang: b.lang === "ar" ? "ar" : "en",
+    status: "waiting",
+    createdAt: now(),
+  });
+  res.status(201).json({ id: row.id, status: row.status });
+}));
+
+app.get("/api/admin/subscriptions", requireAuth, h(async (req, res) => {
+  const rows = req.query.producerId
+    ? await db.filter("subscriptions", (s) => s.producerId === req.query.producerId)
+    : await db.all("subscriptions");
+  res.json([...rows].reverse());
+}));
+
+app.patch("/api/admin/subscriptions/:id", requireAuth, h(async (req, res) => {
+  const status = req.body?.status;
+  if (!["waiting", "notified"].includes(status)) return res.status(400).json({ error: "Invalid status" });
+  const row = await db.update("subscriptions", req.params.id, { status, ...(status === "notified" ? { notifiedAt: now() } : {}) });
+  row ? res.json(row) : res.status(404).json({ error: "Not found" });
+}));
+
+app.delete("/api/admin/subscriptions/:id", requireAuth, h(async (req, res) => {
+  (await db.remove("subscriptions", req.params.id)) ? res.status(204).end() : res.status(404).json({ error: "Not found" });
+}));
+
 // ---------- Analytics ----------
 app.get("/api/analytics", requireAuth, h(async (_req, res) => {
-  const [scans, producers, inquiries, handovers] = await Promise.all(
-    ["scans", "producers", "inquiries", "handovers"].map((t) => db.all(t)),
+  const [scans, producers, inquiries, handovers, subscriptions] = await Promise.all(
+    ["scans", "producers", "inquiries", "handovers", "subscriptions"].map((t) => db.all(t)),
   );
   res.json(
     producers.map((p) => {
@@ -425,6 +484,7 @@ app.get("/api/analytics", requireAuth, h(async (_req, res) => {
         bySrc,
         inquiries: inquiries.filter((i) => i.producerId === p.id).length,
         openHandovers: handovers.filter((x) => x.producerId === p.id && x.status === "open").length,
+        waitingSubscribers: subscriptions.filter((x) => x.producerId === p.id && x.status === "waiting").length,
       };
     }),
   );
