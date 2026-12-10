@@ -21,24 +21,106 @@ function show(tab) {
   ({ overview, inquiries, handovers, producer: producerTab }[tab] ?? (() => {}))();
 }
 
+const STOCK = { in_stock: ["✓", "In stock"], low: ["!", "Low stock"], out: ["✕", "Out of stock"] };
+const stockPill = (a) => `<span class="pill ${a}"><span aria-hidden="true">${STOCK[a]?.[0] ?? ""}</span> ${STOCK[a]?.[1] ?? a}</span>`;
+const SOURCES = [["card", "Festival card"], ["pack", "Packaging"], ["link", "Direct link"], ["ar", "AR view"]];
+
+function sourceChart(bySrc) {
+  const total = SOURCES.reduce((n, [k]) => n + (bySrc[k] || 0), 0);
+  const max = Math.max(1, ...SOURCES.map(([k]) => bySrc[k] || 0));
+  if (!total) return `<p class="muted small">No scans yet. Print the card and scan its QR to see where visitors come from.</p>`;
+  return `<div class="bars" role="table" aria-label="Scans by source">
+    ${SOURCES.map(([k, label]) => {
+      const n = bySrc[k] || 0;
+      const pct = Math.round((n / total) * 100);
+      return `<div class="bar-row" role="row" title="${label}: ${n} scan${n === 1 ? "" : "s"} (${pct}%)">
+        <span class="bar-label" role="cell">${label}</span>
+        <span class="bar-track" role="cell"><span class="bar-fill" style="width:${(n / max) * 100}%"></span></span>
+        <span class="bar-value" role="cell">${n}</span>
+      </div>`;
+    }).join("")}
+  </div>`;
+}
+
 async function overview() {
-  const stats = await api("/api/analytics");
-  document.getElementById("tab-overview").innerHTML = stats
-    .map(
-      (s) => `
-    <div class="card">
-      <h2>${esc(s.name)}</h2>
-      <div class="row">
-        <div class="stat"><b>${s.scans}</b>Scans</div>
-        <div class="stat"><b>${s.uniqueVisitors}</b>Unique visitors</div>
-        <div class="stat"><b>${s.returningVisitors}</b>Returning visitors</div>
-        <div class="stat"><b>${s.inquiries}</b>Inquiries</div>
-        <div class="stat"><b>${s.openHandovers}</b>Open handovers</div>
-      </div>
-      <p class="small muted">Scan source: festival card ${s.bySrc.card} · packaging ${s.bySrc.pack} · direct link ${s.bySrc.link}</p>
-    </div>`,
-    )
-    .join("") || "<p class='muted'>No producers yet.</p>";
+  const el = document.getElementById("tab-overview");
+  const [stats, inq] = await Promise.all([api("/api/analytics"), api("/api/inquiries")]);
+  if (!producers.length) return (el.innerHTML = "<p class='muted'>No producers yet. Register one to get started.</p>");
+  el.innerHTML = producers
+    .map((p) => {
+      const s = stats.find((x) => x.producerId === p.id) ?? { scans: 0, uniqueVisitors: 0, returningVisitors: 0, inquiries: 0, openHandovers: 0, bySrc: {} };
+      const mine = inq.filter((i) => i.producerId === p.id);
+      const fresh = mine.filter((i) => i.status === "new").length;
+      const returnRate = s.uniqueVisitors ? Math.round((s.returningVisitors / s.uniqueVisitors) * 100) : 0;
+      const inStock = p.products.filter((x) => x.availability !== "out").length;
+      return `
+      <article class="ov">
+        <header class="ov-hero">
+          <div class="ov-cardart" data-art="${p.id}">${p.media?.arFront ? `<img src="${esc(p.media.arFront)}" alt="Living Card front">` : ""}</div>
+          <div class="ov-info">
+            <div class="row"><h2 style="margin:0">${esc(p.name.en)}</h2>${p.isSample ? '<span class="sample-badge">sample</span>' : ""}</div>
+            <div class="muted"><span dir="rtl">${esc(p.name.ar)}</span></div>
+            <p class="muted small" style="margin:.4rem 0 .8rem">${esc(p.tagline.en)} · ${esc(p.location)}</p>
+            <div class="row">
+              <a class="btn small" href="/p/${p.slug}?src=link" target="_blank">Visitor page ↗</a>
+              <a class="btn ghost small" href="/card/${p.slug}" target="_blank">Print card</a>
+              ${p.media?.arMind ? `<a class="btn ghost small" href="/ar/${p.slug}" target="_blank">AR view</a>` : `<span class="small muted">AR not built yet</span>`}
+            </div>
+          </div>
+        </header>
+
+        <div class="kpis">
+          <div class="kpi"><span>Scans</span><b>${s.scans}</b><small>all time</small></div>
+          <div class="kpi"><span>Unique visitors</span><b>${s.uniqueVisitors}</b><small>different phones</small></div>
+          <div class="kpi"><span>Returning visitors</span><b>${s.returningVisitors}</b><small>${returnRate}% came back</small></div>
+          <div class="kpi"><span>Inquiries</span><b>${s.inquiries}</b><small>${fresh} new</small></div>
+          <div class="kpi ${s.openHandovers ? "attn" : ""}"><span>Open handovers</span><b>${s.openHandovers}</b><small>${s.openHandovers ? "waiting for a reply" : "all answered"}</small></div>
+        </div>
+
+        <div class="ov-grid">
+          <section class="panel">
+            <h3>Where scans come from</h3>
+            ${sourceChart(s.bySrc)}
+          </section>
+          <section class="panel">
+            <h3>Latest inquiries</h3>
+            ${
+              mine.slice(0, 4).map((i) => `
+              <div class="mini-row">
+                <div class="grow"><strong>${esc(i.productName ?? "General question")}</strong> × ${i.quantity}
+                  <div class="small muted">${esc(i.customerName || i.contact)} · ${when(i.createdAt)}</div></div>
+                <span class="pill ${i.status}">${i.status}</span>
+              </div>`).join("") || `<p class="muted small">No inquiries yet.</p>`
+            }
+            ${mine.length > 4 ? `<p class="small"><a href="#" data-goto="inquiries">See all ${mine.length} →</a></p>` : ""}
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="row"><h3 class="grow" style="margin:0">Products</h3><span class="small muted">${inStock} of ${p.products.length} available</span></div>
+          <div class="prod-grid">
+            ${p.products.map((x) => `
+              <div class="prod">
+                <div class="prod-img">${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : `<span>📷<br><small>No photo yet</small></span>`}</div>
+                <div class="prod-body">
+                  <strong>${esc(x.name.en)}</strong>
+                  <div class="small muted"><span dir="rtl">${esc(x.name.ar)}</span></div>
+                  <div class="row" style="justify-content:space-between;margin-top:.4rem"><b>${x.price} ${esc(x.currency)}</b>${stockPill(x.availability)}</div>
+                </div>
+              </div>`).join("") || `<p class="muted small">No products yet.</p>`}
+          </div>
+        </section>
+      </article>`;
+    })
+    .join("");
+
+  // Card art preview for producers without a built AR target.
+  const { drawCardFront } = await import("/cardart.js");
+  for (const box of el.querySelectorAll(".ov-cardart:empty")) {
+    const p = producers.find((x) => x.id === box.dataset.art);
+    box.append(await drawCardFront(document.createElement("canvas"), p));
+  }
+  el.querySelectorAll("[data-goto]").forEach((a) => (a.onclick = (e) => (e.preventDefault(), show(a.dataset.goto))));
 }
 
 async function inquiries() {
@@ -155,10 +237,13 @@ async function producerTab() {
       <div class="card">
         <h2>Products & availability</h2>
         <table>
-          <tr><th>Product</th><th>Price</th><th>Availability</th><th></th></tr>
+          <tr><th>Photo</th><th>Product</th><th>Price</th><th>Availability</th><th></th></tr>
           ${p.products
             .map(
               (x) => `<tr>
+            <td><label class="thumb" title="Upload a photo (PNG, JPG or WebP, max 5 MB)">
+              ${x.image ? `<img src="${esc(x.image)}" alt="">` : "📷"}
+              <input type="file" accept="image/png,image/jpeg,image/webp" data-photo="${x.id}" hidden></label></td>
             <td>${esc(x.name.en)}<div class="small muted" dir="rtl">${esc(x.name.ar)}</div></td>
             <td>${x.price} ${esc(x.currency)}</td>
             <td><select data-avail="${x.id}">${Object.entries(AV).map(([k, v]) => `<option value="${k}" ${k === x.availability ? "selected" : ""}>${v}</option>`).join("")}</select></td>
@@ -222,21 +307,24 @@ async function producerTab() {
   drawCardFront(preview, p).catch(() => {});
 
   const EXT = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/octet-stream": "mind" };
-  const upload = async (kind, blob, type) => {
+  // productId set → a product photo; otherwise producer media (video, artwork, AR files).
+  const upload = async (kind, blob, type, productId) => {
     type = type || blob.type;
     if (uploadMode === "blob") {
       // Deployed on Vercel: send the file straight to Vercel Blob, then record its URL.
       const { upload: blobUpload } = await import("/vendor/vercel-blob-client.js");
-      const stored = await blobUpload(`${p.slug}/${kind}.${EXT[type] || "bin"}`, blob, {
+      const stored = await blobUpload(`${p.slug}/${productId ?? kind}.${EXT[type] || "bin"}`, blob, {
         access: "public",
         handleUploadUrl: "/api/blob-upload",
         clientPayload: JSON.stringify({ kind }),
         contentType: type,
         multipart: blob.size > 20 * 1024 * 1024,
       });
-      return api(`/api/producers/${p.id}/media`, { body: { kind, url: stored.url } });
+      return productId
+        ? api(`/api/products/${productId}/media`, { body: { url: stored.url } })
+        : api(`/api/producers/${p.id}/media`, { body: { kind, url: stored.url } });
     }
-    const res = await fetch(`/api/producers/${p.id}/upload/${kind}`, {
+    const res = await fetch(productId ? `/api/products/${productId}/upload` : `/api/producers/${p.id}/upload/${kind}`, {
       method: "POST",
       headers: { "Content-Type": type || blob.type },
       body: blob,
@@ -325,6 +413,21 @@ async function producerTab() {
     await loadAll();
     producerTab();
   };
+  document.querySelectorAll("[data-photo]").forEach((input) => {
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      toast("Uploading photo…");
+      try {
+        await upload("productImage", file, file.type, input.dataset.photo);
+        toast("Photo saved");
+        await loadAll();
+        producerTab();
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+  });
   document.querySelectorAll("[data-avail]").forEach((s) => {
     s.onchange = async () => {
       await api(`/api/products/${s.dataset.avail}`, { method: "PATCH", body: { availability: s.value } });

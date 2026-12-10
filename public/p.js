@@ -33,16 +33,17 @@ function render() {
   const products = producer.products
     .map(
       (p) => `
-      <div class="product ${recommended.has(p.id) ? "highlight" : ""}" id="p-${p.id}">
-        <div class="grow">
+      <div class="prod ${recommended.has(p.id) ? "highlight" : ""} ${p.availability === "out" ? "is-out" : ""}" id="p-${p.id}">
+        <div class="prod-img">${p.image ? `<img src="${esc(p.image)}" alt="${esc(L(p.name))}" loading="lazy">` : `<span>🌴</span>`}
+          ${recommended.has(p.id) ? `<span class="pill new prod-tag">${esc(t("recommended"))}</span>` : ""}</div>
+        <div class="prod-body">
           <strong>${esc(L(p.name))}</strong>
-          ${recommended.has(p.id) ? `<span class="pill new">${esc(t("recommended"))}</span>` : ""}
           <div class="small muted">${esc(L(p.description))}</div>
-          <span class="pill ${p.availability}">${esc(t(p.availability))}</span>
-        </div>
-        <div style="text-align:end">
-          <div class="price">${p.price} ${esc(p.currency)}</div>
-          <button class="ghost small" data-order="${p.id}" ${p.availability === "out" ? "disabled" : ""}>${esc(t("orderAgain"))}</button>
+          <div class="row" style="justify-content:space-between;margin:.5rem 0">
+            <span class="price">${p.price} ${esc(p.currency)}</span>
+            <span class="pill ${p.availability}"><span aria-hidden="true">${{ in_stock: "✓", low: "!", out: "✕" }[p.availability] ?? ""}</span> ${esc(t(p.availability))}</span>
+          </div>
+          <button class="small" style="width:100%" data-order="${p.id}" ${p.availability === "out" ? "disabled" : ""}>${esc(t("orderAgain"))}</button>
         </div>
       </div>`,
     )
@@ -74,7 +75,7 @@ function render() {
 
     <section class="card">
       <h2>${esc(t("products"))}</h2>
-      ${products || "<p class='muted'>—</p>"}
+      ${products ? `<div class="prod-grid">${products}</div>` : "<p class='muted'>—</p>"}
     </section>
 
     <section class="card" id="chat">

@@ -99,3 +99,48 @@ th { color: var(--muted); font-weight: 600; }
   body { background: #fff; }
   .living-card { box-shadow: none; border: .2mm solid #ccc; }
 }
+
+/* ---------- Product cards (visitor page + dashboard) ---------- */
+.prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .9rem; margin-top: .6rem; }
+.prod { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; transition: transform .15s, box-shadow .15s; }
+.prod:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(43, 26, 16, .10); }
+.prod.highlight { outline: 2px solid var(--palm); outline-offset: 0; }
+.prod.is-out .prod-img img { filter: grayscale(.6); opacity: .7; }
+.prod-img { position: relative; aspect-ratio: 4 / 3; background: var(--sand-2); display: grid; place-items: center; text-align: center; color: var(--muted); font-size: 1.6rem; }
+.prod-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.prod-img small { font-size: .75rem; }
+.prod-tag { position: absolute; top: .5rem; inset-inline-start: .5rem; }
+.prod-body { padding: .7rem .8rem .8rem; display: flex; flex-direction: column; flex: 1; }
+.prod-body button { margin-top: auto; }
+
+/* ---------- Dashboard overview ---------- */
+.ov { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 1.1rem; margin: 1rem 0 1.5rem; }
+.ov-hero { display: grid; grid-template-columns: 260px 1fr; gap: 1.2rem; align-items: center; }
+.ov-cardart { aspect-ratio: 85.6 / 54; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 22px rgba(43, 26, 16, .22); transform: rotate(-2deg); background: var(--sand-2); }
+.ov-cardart img, .ov-cardart canvas { width: 100%; height: 100%; display: block; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .7rem; margin: 1.2rem 0; }
+.kpi { background: var(--sand); border-radius: 12px; padding: .75rem .9rem; display: flex; flex-direction: column; }
+.kpi span { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.kpi b { font-size: 2rem; line-height: 1.15; color: var(--ink); }
+.kpi small { color: var(--muted); }
+.kpi.attn { background: #fff3cd; }
+.ov-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; margin-bottom: .9rem; }
+.panel { border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1rem; }
+.panel h3 { font-size: 1rem; margin-bottom: .7rem; }
+.mini-row { display: flex; gap: .6rem; align-items: center; padding: .45rem 0; border-top: 1px solid var(--line); }
+.mini-row:first-of-type { border-top: 0; }
+@media (max-width: 760px) { .ov-hero, .ov-grid { grid-template-columns: 1fr; } .ov-cardart { max-width: 280px; } }
+
+/* Horizontal bar chart: one hue, thin bars, rounded data end, value in text ink */
+.bars { display: grid; gap: .55rem; }
+.bar-row { display: grid; grid-template-columns: 7.5rem 1fr 2.5rem; gap: .6rem; align-items: center; padding: .15rem 0; border-radius: 6px; cursor: default; }
+.bar-row:hover { background: var(--sand); }
+.bar-label { font-size: .875rem; color: var(--ink); }
+.bar-track { height: 12px; background: transparent; border-bottom: 1px solid var(--line); }
+.bar-fill { display: block; height: 100%; background: #a0592c; border-radius: 0 4px 4px 0; min-width: 2px; }
+.bar-value { font-size: .875rem; font-weight: 700; color: var(--ink); text-align: end; font-variant-numeric: tabular-nums; }
+
+/* Product photo thumbnail in the dashboard table */
+.thumb { width: 52px; height: 40px; border-radius: 8px; border: 1px dashed var(--line); display: grid; place-items: center; overflow: hidden; cursor: pointer; background: var(--sand); margin: 0; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb:hover { border-color: var(--date); }

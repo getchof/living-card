@@ -65,7 +65,8 @@
       },
       "price": 45,
       "currency": "AED",
-      "availability": "in_stock"
+      "availability": "in_stock",
+      "image": "/sample-media/khalas-dates.svg"
     },
     {
       "id": "prd_demo02",
@@ -80,7 +81,8 @@
       },
       "price": 30,
       "currency": "AED",
-      "availability": "low"
+      "availability": "low",
+      "image": "/sample-media/fard-dates.svg"
     },
     {
       "id": "prd_demo03",
@@ -95,7 +97,8 @@
       },
       "price": 25,
       "currency": "AED",
-      "availability": "out"
+      "availability": "out",
+      "image": "/sample-media/date-paste.svg"
     }
   ],
   "inquiries": [],
