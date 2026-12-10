@@ -63,7 +63,9 @@ function selectCaptionTrack() {
 function showCue() {
   const tr = video && [...video.textTracks].find((x) => x.mode === "hidden");
   const cues = tr?.activeCues ? [...tr.activeCues] : [];
-  $("captions").innerHTML = found && cues.length ? `<span ${lang === "ar" ? 'dir="rtl"' : ""}>${esc(cues.map((c) => c.text).join(" "))}</span>` : "";
+  const visible = found || $("pip").classList.contains("show");
+  const text = cues.map((c) => c.text).join(" ").trim();
+  $("captions").innerHTML = visible && text ? `<span ${lang === "ar" ? 'dir="rtl"' : ""}>${esc(text)}</span>` : "";
 }
 
 function buildScene() {
@@ -78,13 +80,19 @@ function buildScene() {
        <a-text value="Meet the maker" align="center" color="#ffffff" width="1.3" position="0 0.1 0.02"></a-text>
        <a-text value="${esc(producer.name.en).replace(/;/g, ",")}" align="center" color="#c58b3a" width="0.9" position="0 -0.06 0.02"></a-text>`;
 
+  // The <video> lives in the floating mini-player (#pip). The same element feeds the
+  // texture on the card, so playback (and sound) is continuous when it moves between them.
+  if (hasVideo) {
+    $("pip").insertAdjacentHTML(
+      "afterbegin",
+      `<video id="makerVideo" src="${esc(producer.videoUrl)}" preload="auto" crossorigin="anonymous" playsinline webkit-playsinline loop muted>${tracks}</video>`,
+    );
+  }
+
   $("stage").innerHTML = `
     <a-scene mindar-image="imageTargetSrc: ${producer.media.arMind}; uiScanning: no; uiError: no; filterMinCF: 0.0001; filterBeta: 0.001; missTolerance: 12; warmupTolerance: 3"
       color-space="sRGB" renderer="colorManagement: true" vr-mode-ui="enabled: false"
       device-orientation-permission-ui="enabled: false" embedded style="width:100%;height:100%">
-      <a-assets timeout="15000">
-        ${hasVideo ? `<video id="makerVideo" src="${esc(producer.videoUrl)}" preload="auto" crossorigin="anonymous" playsinline webkit-playsinline loop muted>${tracks}</video>` : ""}
-      </a-assets>
       <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
       <a-entity id="target" mindar-image-target="targetIndex: 0">${content}</a-entity>
     </a-scene>`;
@@ -92,10 +100,19 @@ function buildScene() {
   video = $("makerVideo");
   const scene = document.querySelector("a-scene");
   const target = $("target");
+  let started = false; // has the visitor seen the card at least once?
+  let closed = false; // did they close the mini-player?
+  const setPip = (on) => {
+    $("pip").classList.toggle("show", on);
+    document.body.classList.toggle("pip-on", on);
+  };
 
   scene.addEventListener("arError", () => failPage(t("arError")));
   target.addEventListener("targetFound", () => {
     found = true;
+    started = true;
+    closed = false;
+    setPip(false); // back onto the card
     $("hint").classList.add("hidden");
     $("panel").classList.add("show");
     video?.play().catch(() => {});
@@ -103,12 +120,18 @@ function buildScene() {
   });
   target.addEventListener("targetLost", () => {
     found = false;
-    // Keep the slim bar; show a small "point at the card again" hint instead of the big frame.
     $("hint").classList.remove("hidden");
     $("hint").classList.add("lost");
-    video?.pause();
+    if (video && started && !closed) setPip(true); // keep playing in the corner
+    else video?.pause();
     showCue();
   });
+  $("pipClose").onclick = () => {
+    closed = true;
+    video?.pause();
+    setPip(false);
+    showCue();
+  };
   if (video) video.addEventListener("loadedmetadata", selectCaptionTrack, { once: true });
 }
 
