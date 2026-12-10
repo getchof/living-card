@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import { db, newId, slugify, UPLOAD_DIR } from "./lib/db.js";
 import { ask, aiStatus } from "./lib/assistant.js";
 import { login, logout, isAuthed, requireAuth, rateLimit, usingDevPassword, loginDisabled } from "./lib/auth.js";
-import { blobEnabled, blobUploadRoute, isBlobUrl, UPLOAD_KINDS } from "./lib/storage.js";
+import { blobEnabled, blobUploadRoute, isBlobUrl, UPLOAD_KINDS, PRODUCER_KINDS } from "./lib/storage.js";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -178,7 +178,7 @@ app.post("/api/producers/:slug/media", requireAuth, h(async (req, res) => {
   const producer = await requireProducer(req, res);
   if (!producer) return;
   const { kind, url } = req.body || {};
-  if (!UPLOAD_KINDS[kind]) return res.status(400).json({ error: "Unknown upload kind" });
+  if (!PRODUCER_KINDS.includes(kind)) return res.status(400).json({ error: "Unknown upload kind" });
   if (!isBlobUrl(url)) return res.status(400).json({ error: "Not a Vercel Blob URL" });
   res.json(await recordMedia(producer, kind, url));
 }));
@@ -193,20 +193,48 @@ app.post(
     const producer = await requireProducer(req, res);
     if (!producer) return;
     const kind = req.params.kind;
-    const spec = UPLOAD_KINDS[kind];
-    if (!spec) return res.status(400).json({ error: "Unknown upload kind" });
-    const type = String(req.headers["content-type"] || "").split(";")[0];
-    const ext = spec.types[type];
-    if (!ext) return res.status(415).json({ error: `Unsupported file type ${type || "(none)"}` });
-    if (!req.body?.length) return res.status(400).json({ error: "Empty file" });
-    if (req.body.length > spec.max) return res.status(413).json({ error: `File too large (max ${spec.max / 1024 / 1024} MB)` });
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-    for (const old of fs.readdirSync(UPLOAD_DIR)) {
-      if (old.startsWith(`${producer.slug}-${kind}.`)) fs.rmSync(path.join(UPLOAD_DIR, old));
-    }
-    const file = `${producer.slug}-${kind}.${ext}`;
-    fs.writeFileSync(path.join(UPLOAD_DIR, file), req.body);
-    res.json(await recordMedia(producer, kind, `/uploads/${file}?v=${Date.now()}`));
+    if (!PRODUCER_KINDS.includes(kind)) return res.status(400).json({ error: "Unknown upload kind" });
+    const url = saveLocalUpload(req, res, kind, `${producer.slug}-${kind}`);
+    if (url) res.json(await recordMedia(producer, kind, url));
+  }),
+);
+
+// Writes a raw-body upload to DATA_DIR/uploads (local mode). Returns its URL, or null after sending an error.
+function saveLocalUpload(req, res, kind, baseName) {
+  const fail = (status, error) => (res.status(status).json({ error }), null);
+  const spec = UPLOAD_KINDS[kind];
+  const type = String(req.headers["content-type"] || "").split(";")[0];
+  const ext = spec.types[type];
+  if (!ext) return fail(415, `Unsupported file type ${type || "(none)"}`);
+  if (!req.body?.length) return fail(400, "Empty file");
+  if (req.body.length > spec.max) return fail(413, `File too large (max ${spec.max / 1024 / 1024} MB)`);
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  for (const old of fs.readdirSync(UPLOAD_DIR)) if (old.startsWith(`${baseName}.`)) fs.rmSync(path.join(UPLOAD_DIR, old));
+  const file = `${baseName}.${ext}`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, file), req.body);
+  return `/uploads/${file}?v=${Date.now()}`;
+}
+
+// ---------- Product photos ----------
+const okProductImage = (url) => url === "" || isBlobUrl(url) || /^\/(sample-media|uploads)\/[\w.-]+(\?v=\w+)?$/.test(url);
+
+app.post("/api/products/:id/media", requireAuth, h(async (req, res) => {
+  const url = req.body?.url;
+  if (!isBlobUrl(url)) return res.status(400).json({ error: "Not a Vercel Blob URL" });
+  const row = await db.update("products", req.params.id, { image: url });
+  row ? res.json(row) : res.status(404).json({ error: "Product not found" });
+}));
+
+app.post(
+  "/api/products/:id/upload",
+  requireAuth,
+  express.raw({ type: () => true, limit: "6mb" }),
+  h(async (req, res) => {
+    if (blobEnabled) return res.status(400).json({ error: "This deployment uploads to Vercel Blob" });
+    const product = await db.find("products", (p) => p.id === req.params.id);
+    if (!product) return res.status(404).json({ error: "Product not found" });
+    const url = saveLocalUpload(req, res, "productImage", `product-${product.id}`);
+    if (url) res.json(await db.update("products", product.id, { image: url }));
   }),
 );
 
@@ -234,6 +262,10 @@ app.patch("/api/products/:id", requireAuth, h(async (req, res) => {
   if (b.name !== undefined) patch.name = bilingual(b.name);
   if (b.description !== undefined) patch.description = bilingual(b.description);
   if (b.price !== undefined) patch.price = Number(b.price) || 0;
+  if (b.image !== undefined) {
+    if (!okProductImage(String(b.image))) return res.status(400).json({ error: "Invalid image URL" });
+    patch.image = String(b.image);
+  }
   if (b.availability !== undefined) {
     if (!AVAIL.has(b.availability)) return res.status(400).json({ error: "Invalid availability" });
     patch.availability = b.availability;
