@@ -21,7 +21,37 @@ function show(tab) {
   ({ overview, inquiries, handovers, producer: producerTab }[tab] ?? (() => {}))();
 }
 
-const STOCK = { in_stock: ["✓", "In stock"], low: ["!", "Low stock"], out: ["✕", "Out of stock"] };
+// Price guide: your unit price + a range bar of other producers (min–max, median tick, your dot).
+function priceGuideCells(g) {
+  if (!g) return `<td>—</td><td>—</td>`;
+  const unit = g.unit === "kg" ? "/kg" : "/item";
+  const mine = g.value != null ? `<b>${g.value} AED</b><span class="muted small">${unit}</span>` : "—";
+  const note = {
+    "no-category": "Pick a category to compare.",
+    "no-price": "Add a price to compare.",
+    "too-few": `Not enough other sellers yet (${g.peerCount ?? 0} of ${2} needed).`,
+  }[g.status];
+  if (g.status !== "ok") return `<td>${mine}</td><td class="small muted">${note}</td>`;
+  const lo = Math.min(g.min, g.value), hi = Math.max(g.max, g.value), span = hi - lo || 1;
+  const pos = (v) => `${((v - lo) / span) * 100}%`;
+  const verdict = {
+    above: `↑ ${g.diffPct}% above the median`,
+    below: `↓ ${Math.abs(g.diffPct)}% below the median`,
+    typical: `≈ typical (${g.diffPct > 0 ? "+" : ""}${g.diffPct}%)`,
+  }[g.position];
+  return `<td>${mine}</td>
+    <td>
+      <div class="pg-range" title="Others: ${g.min}–${g.max} AED${unit}, median ${g.median}. You: ${g.value}.">
+        <span class="pg-band" style="left:${pos(g.min)};right:calc(100% - ${pos(g.max)})"></span>
+        <span class="pg-median" style="left:${pos(g.median)}"></span>
+        <span class="pg-you" style="left:${pos(g.value)}"></span>
+      </div>
+      <div class="small"><span class="pg-verdict ${g.position}">${verdict}</span>
+        <span class="muted"> · others ${g.min}–${g.max} AED${unit}, median ${g.median} (${g.peerCount} producers)</span></div>
+    </td>`;
+}
+
+const STOCK = { in_stock:["✓", "In stock"], low: ["!", "Low stock"], out: ["✕", "Out of stock"] };
 const stockPill = (a) => `<span class="pill ${a}"><span aria-hidden="true">${STOCK[a]?.[0] ?? ""}</span> ${STOCK[a]?.[1] ?? a}</span>`;
 const SOURCES = [["card", "Festival card"], ["pack", "Packaging"], ["link", "Direct link"], ["ar", "AR view"]];
 
@@ -203,7 +233,10 @@ async function handovers() {
 async function producerTab() {
   const el = document.getElementById("tab-producer");
   if (!current) return (el.innerHTML = "<p class='muted'>Register a producer first.</p>");
-  const p = await api(`/api/admin/producers/${current}`);
+  const [p, pg] = await Promise.all([api(`/api/admin/producers/${current}`), api(`/api/admin/price-guide/${current}`)]);
+  const catOptions = (sel) =>
+    `<option value="">Auto (from name)</option>` +
+    Object.entries(pg.categories).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
   el.innerHTML = `
     <div class="card row">
       <label style="margin:0">Producer</label>
@@ -260,10 +293,28 @@ async function producerTab() {
             <div><label>Description (AR)</label><input name="descAr" dir="rtl" /></div>
             <div><label>Price (AED)</label><input name="price" type="number" min="0" step="0.5" /></div>
             <div><label>Availability</label><select name="availability">${Object.entries(AV).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+            <div><label>Category (for the price guide)</label><select name="category">${catOptions("")}</select></div>
+            <div><label>Size (e.g. 1 kg, 500 g, 750 ml)</label><input name="size" placeholder="leave empty for per-item" /></div>
           </div>
           <p><button>Add product</button></p>
         </form>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2 class="grow" style="margin:0">Price guide <span class="pill closed">🔒 private</span></h2>
+        <span class="small muted">Only you and Connectors see this. Visitors never do.</span></div>
+      <p class="small muted">Compares each product with the same category from other Dhafra Connect producers, per kg (or per item when there's no size). Shown only when at least ${pg.minPeers} other producers sell that category, so no single competitor's price is revealed.</p>
+      <table class="pg-table">
+        <tr><th>Product</th><th>Category</th><th>Size</th><th>Your price</th><th>Other producers</th></tr>
+        ${p.products.map((x) => `<tr>
+          <td>${esc(x.name.en)}<div class="small muted">${x.price} ${esc(x.currency)}</div></td>
+          <td><select data-cat="${x.id}">${catOptions(x.category)}</select>
+            ${!x.category && pg.guide[x.id]?.category ? `<div class="small muted">auto: ${esc(pg.guide[x.id].categoryLabel)}</div>` : ""}</td>
+          <td><input data-size="${x.id}" value="${esc(x.size ?? "")}" placeholder="auto" style="width:6.5rem" /></td>
+          ${priceGuideCells(pg.guide[x.id])}
+        </tr>`).join("")}
+      </table>
     </div>
 
     <div class="card">
@@ -435,6 +486,19 @@ async function producerTab() {
       await loadAll();
     };
   });
+  // Price guide inputs: save, then redraw so the comparison updates.
+  const savePg = async (id, body) => {
+    try {
+      await api(`/api/products/${id}`, { method: "PATCH", body });
+      toast("Saved");
+      await loadAll();
+      producerTab();
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+  document.querySelectorAll("[data-cat]").forEach((s) => (s.onchange = () => savePg(s.dataset.cat, { category: s.value })));
+  document.querySelectorAll("[data-size]").forEach((i) => (i.onchange = () => savePg(i.dataset.size, { size: i.value.trim() })));
   document.querySelectorAll("[data-del]").forEach((b) => {
     b.onclick = async () => {
       if (!confirm("Remove this product?")) return;
@@ -452,6 +516,8 @@ async function producerTab() {
         description: { en: f.descEn.value, ar: f.descAr.value },
         price: f.price.value,
         availability: f.availability.value,
+        category: f.category.value,
+        size: f.size.value.trim(),
       },
     });
     toast("Product added");

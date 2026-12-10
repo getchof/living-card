@@ -4,31 +4,180 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>The Living Card · Dhafra Connect</title>
+  <meta name="description" content="Scan a Living Card to meet the Al Dhafra producer behind your purchase, ask questions, and order again from home." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌴</text></svg>" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body>
+<body class="landing">
   <header class="topbar">
-    <span class="brand">The Living Card<small>Dhafra Connect</small></span>
-    <a href="/dashboard">Producer & Connector dashboard →</a>
+    <span class="brand">The Living Card<small data-t="platform"></small></span>
+    <nav class="row">
+      <button class="ghost small" id="langBtn" style="color:#fff;border-color:#fff"></button>
+      <a href="/dashboard" class="small hide-mobile" data-t="dashboard"></a>
+    </nav>
   </header>
-  <main class="wrap">
-    <section class="card">
-      <h1>Every product has a story.</h1>
-      <p>Every story creates a connection, and every connection creates an opportunity. Scan a Living Card at the festival to meet the maker, ask questions, and order again from home.</p>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero-l">
+      <div class="wrap wide hero-grid">
+        <div>
+          <p class="eyebrow" data-t="eyebrow"></p>
+          <h1 data-t="title"></h1>
+          <p class="lead" data-t="lead"></p>
+          <div class="row" style="margin-top:1.4rem">
+            <a class="btn big" id="ctaMeet" href="#producers" data-t="ctaMeet"></a>
+            <a class="btn ghost big" href="#how" data-t="ctaHow"></a>
+          </div>
+        </div>
+        <div class="fan" aria-hidden="true">
+          <div class="fan-card back"><div class="fan-steps" data-t="scanMe"></div><img id="heroQr" alt="" /></div>
+          <div class="fan-card front" id="heroFront"></div>
+          <div class="chip chip-a">▶ <span data-t="chipVideo"></span></div>
+          <div class="chip chip-b">💬 <span data-t="chipAsk"></span></div>
+          <div class="chip chip-c">🛍️ <span data-t="chipOrder"></span></div>
+        </div>
+      </div>
+      <div class="sadu-strip" aria-hidden="true"></div>
     </section>
-    <h2>Producers</h2>
-    <div id="list"><p class="muted">Loading…</p></div>
+
+    <!-- How it works -->
+    <section class="wrap wide" id="how">
+      <h2 class="section-title" data-t="howTitle"></h2>
+      <div class="steps">
+        <article class="step"><span class="step-n">1</span><div class="step-ico">📱</div><h3 data-t="s1t"></h3><p data-t="s1d"></p></article>
+        <article class="step"><span class="step-n">2</span><div class="step-ico">✨</div><h3 data-t="s2t"></h3><p data-t="s2d"></p></article>
+        <article class="step"><span class="step-n">3</span><div class="step-ico">🤝</div><h3 data-t="s3t"></h3><p data-t="s3d"></p></article>
+      </div>
+    </section>
+
+    <!-- Producers -->
+    <section class="wrap wide" id="producers">
+      <h2 class="section-title" data-t="prodTitle"></h2>
+      <div class="producer-grid" id="list"><p class="muted">Loading…</p></div>
+    </section>
+
+    <!-- Community Connectors -->
+    <section class="connect-band">
+      <div class="wrap wide connect-grid">
+        <div>
+          <p class="eyebrow light" data-t="ccEyebrow"></p>
+          <h2 data-t="ccTitle"></h2>
+          <p data-t="ccLead"></p>
+        </div>
+        <ul class="cc-list">
+          <li>🎥 <span data-t="cc1"></span></li>
+          <li>🌐 <span data-t="cc2"></span></li>
+          <li>🗂️ <span data-t="cc3"></span></li>
+          <li>💬 <span data-t="cc4"></span></li>
+        </ul>
+      </div>
+    </section>
   </main>
+
+  <footer class="wrap wide foot">
+    <span data-t="foot"></span>
+    <a href="/dashboard" data-t="dashboard"></a>
+  </footer>
+
   <script type="module">
-    import { api, esc } from "/common.js";
-    const list = await api("/api/producers");
-    document.getElementById("list").innerHTML = list.map((p) => `
-      <a class="card" style="display:block;text-decoration:none;color:inherit" href="/p/${p.slug}">
-        <strong>${esc(p.name.en)}</strong> <span dir="rtl" class="muted">${esc(p.name.ar)}</span>
-        ${p.isSample ? '<span class="sample-badge">sample</span>' : ""}
-        <div class="small muted">${esc(p.tagline.en)} · ${p.products.length} products</div>
-      </a>`).join("") || "<p class='muted'>No producers yet.</p>";
+    import { api, esc, getLang, setLang } from "/common.js";
+    import { drawCardFront } from "/cardart.js";
+
+    const T = {
+      en: {
+        platform: "Dhafra Connect", dashboard: "Producer & Connector dashboard →", lang: "العربية",
+        eyebrow: "Al Dhafra · From the community, to the community",
+        title: "Every product has a story.",
+        lead: "Buy from a local producer and take home a Living Card. Scan it to meet the maker, watch their story come to life on the card, ask questions, and order again — even months after the festival.",
+        ctaMeet: "Meet the producers", ctaHow: "How it works",
+        scanMe: "Scan me, now or back home",
+        chipVideo: "Meet the maker", chipAsk: "Ask anything", chipOrder: "Order again",
+        howTitle: "One card, three ways to stay connected",
+        s1t: "Scan the QR", s1d: "Use your phone camera on the back of the card. No app needed. The producer's page opens with their story, products and live stock.",
+        s2t: "Bring the card to life", s2d: "Point your camera at the front of the card and the maker's video plays right on it, with Arabic and English captions.",
+        s3t: "Ask and order again", s3d: "An assistant answers from the producer's own information. Order again from home, or reach a real person when you need one.",
+        prodTitle: "Producers on Dhafra Connect", visit: "Visit", products: "products", available: "available", sample: "sample", none: "No producers yet.",
+        ccEyebrow: "Opportunities for young people", ccTitle: "Community Connectors",
+        ccLead: "Young people from Al Dhafra help local producers go digital and earn from it. They are the bridge between traditional crafts and the visitors who loved them.",
+        cc1: "Record each producer's meet-the-maker video", cc2: "Translate product stories into Arabic and English", cc3: "Build catalogues and keep stock up to date", cc4: "Answer the questions the assistant can't",
+        foot: "The Living Card · Dhafra Connect",
+      },
+      ar: {
+        platform: "ظفرة كونكت", dashboard: "لوحة المنتجين والموصّلين ←", lang: "English",
+        eyebrow: "الظفرة · من المجتمع إلى المجتمع",
+        title: "لكل منتج قصة.",
+        lead: "اشترِ من منتج محلي واحمل معك بطاقة حية. امسحها لتتعرف على صانعها، وشاهد قصته تنبض على البطاقة، واسأل، واطلب مجدداً حتى بعد أشهر من المهرجان.",
+        ctaMeet: "تعرّف على المنتجين", ctaHow: "كيف تعمل",
+        scanMe: "امسحني الآن أو من منزلك",
+        chipVideo: "تعرّف على الصانع", chipAsk: "اسأل أي شيء", chipOrder: "اطلب مجدداً",
+        howTitle: "بطاقة واحدة، ثلاث طرق للبقاء على تواصل",
+        s1t: "امسح رمز QR", s1d: "استخدم كاميرا هاتفك على ظهر البطاقة، دون أي تطبيق. تفتح صفحة المنتج بقصته ومنتجاته والكميات المتوفرة.",
+        s2t: "أحيِ البطاقة", s2d: "وجّه الكاميرا نحو واجهة البطاقة ليظهر فيديو الصانع عليها مباشرة، مع ترجمة بالعربية والإنجليزية.",
+        s3t: "اسأل واطلب مجدداً", s3d: "مساعد يجيب من معلومات المنتج نفسه. اطلب مجدداً من منزلك، أو تواصل مع شخص حقيقي عند الحاجة.",
+        prodTitle: "المنتجون على ظفرة كونكت", visit: "زيارة", products: "منتجات", available: "متوفر", sample: "تجريبي", none: "لا يوجد منتجون بعد.",
+        ccEyebrow: "فرص للشباب", ccTitle: "الموصّلون المجتمعيون",
+        ccLead: "شباب من الظفرة يساعدون المنتجين المحليين على التحول الرقمي ويكسبون من ذلك. هم الجسر بين الحرف التقليدية والزوار الذين أحبّوها.",
+        cc1: "تصوير فيديو تعريفي لكل منتج", cc2: "ترجمة قصص المنتجات إلى العربية والإنجليزية", cc3: "بناء الكتالوجات وتحديث الكميات", cc4: "الإجابة عن الأسئلة التي لا يعرفها المساعد",
+        foot: "البطاقة الحية · ظفرة كونكت",
+      },
+    };
+
+    let lang = getLang();
+    let list = [];
+    const L = (o) => o?.[lang] || o?.en || "";
+
+    function renderText() {
+      setLang(lang);
+      for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[lang][el.dataset.t] ?? "";
+      document.getElementById("langBtn").textContent = T[lang].lang;
+    }
+
+    async function renderProducers() {
+      const box = document.getElementById("list");
+      if (!list.length) return (box.innerHTML = `<p class="muted">${T[lang].none}</p>`);
+      box.innerHTML = list.map((p) => {
+        const avail = p.products.filter((x) => x.availability !== "out").length;
+        const photos = p.products.filter((x) => x.image).slice(0, 3);
+        return `
+        <a class="pcard" href="/p/${p.slug}?src=link">
+          <div class="pcard-art" data-art="${p.id}">${p.media?.arFront ? `<img src="${esc(p.media.arFront)}" alt="">` : ""}</div>
+          <div class="pcard-body">
+            <div class="row"><strong class="grow">${esc(L(p.name))}</strong>${p.isSample ? `<span class="sample-badge">${T[lang].sample}</span>` : ""}</div>
+            <div class="small muted">${esc(L(p.tagline))} · ${esc(p.location)}</div>
+            ${photos.length ? `<div class="pcard-photos">${photos.map((x) => `<img src="${esc(x.image)}" alt="${esc(L(x.name))}">`).join("")}</div>` : ""}
+            <div class="row" style="justify-content:space-between;margin-top:.6rem">
+              <span class="small muted">${p.products.length} ${T[lang].products} · ${avail} ${T[lang].available}</span>
+              <span class="pcard-cta">${T[lang].visit} →</span>
+            </div>
+          </div>
+        </a>`;
+      }).join("");
+      for (const el of box.querySelectorAll(".pcard-art:empty")) {
+        el.append(await drawCardFront(document.createElement("canvas"), list.find((x) => x.id === el.dataset.art)));
+      }
+    }
+
+    async function renderHero() {
+      const p = list[0];
+      if (!p) return;
+      document.getElementById("ctaMeet").href = `/p/${p.slug}?src=link`;
+      document.getElementById("heroQr").src = `/qr/${p.slug}.svg?src=link`;
+      const front = document.getElementById("heroFront");
+      front.innerHTML = p.media?.arFront ? `<img src="${esc(p.media.arFront)}" alt="">` : "";
+      if (!p.media?.arFront) front.append(await drawCardFront(document.createElement("canvas"), p));
+    }
+
+    document.getElementById("langBtn").onclick = () => {
+      lang = lang === "ar" ? "en" : "ar";
+      renderText();
+      renderProducers();
+    };
+
+    renderText();
+    list = await api("/api/producers");
+    renderHero();
+    renderProducers();
   </script>
 </body>
 </html>
