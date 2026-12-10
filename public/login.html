@@ -27,6 +27,7 @@
     const me = await api("/api/me");
     if (me.authed) go();
     if (me.devPassword) document.getElementById("dev").textContent = 'Dev mode: the password is "dhafra-demo" until ADMIN_PASSWORD is set.';
+    if (me.loginDisabled) document.getElementById("err").textContent = "Login is disabled: set ADMIN_PASSWORD in the hosting settings (e.g. Vercel → Settings → Environment Variables) and redeploy.";
     document.getElementById("f").onsubmit = async (e) => {
       e.preventDefault();
       try {
