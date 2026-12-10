@@ -59,6 +59,12 @@ The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is
 - **Bilingual:** Arabic/English UI and content, with full RTL.
 - **Dashboard:** password login, producer registration, products and availability, inquiries (new → contacted → closed), the Connector inbox, and analytics (scans by source, unique and returning visitors).
 - **Abuse protection:** rate limits on the assistant (20/min/IP), inquiries, handovers, scans and login.
+- **Speak & Snap (inclusion):** producers who can't easily type, such as People of Determination and elderly artisans, take a photo and describe the product by voice in Arabic or English. Gemini writes a bilingual listing with category, size, a customer fact and a price suggestion from the price guide. A person reviews it before it's published. It also works offline, and understands Arabic digits and spoken sizes like "نص كيلو".
+- **Simple mode** in the dashboard: big buttons, advanced panels hidden, opens on Speak & Snap.
+- **Accessible visitor page:** read aloud (Arabic/English), larger text, high contrast, and an optional sign-language version of the maker video.
+- **"Made by a Person of Determination" badge:** shown only when the producer opts in.
+- **Notify me at harvest:** visitors leave a phone or email (with consent) to hear about new stock, or about a specific out-of-stock product. Staff see a waiting list with ready-written WhatsApp/email messages in each visitor's language.
+- **Private price guide:** each product is compared per kg (or per item) with other producers' prices in the same category. It's shown only when at least 2 others sell that category.
 
 ## What has been tested
 
