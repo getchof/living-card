@@ -30,7 +30,7 @@ A first version of the full flow is built and tested in a browser:
 
 - A unique QR code per producer, a printable card, and scan tracking by source (card / packaging / AR)
 - Producer profile and product catalogue in Arabic and English, with stock status
-- The AI assistant (Claude), with product recommendations and voice input
+- The AI assistant (Google Gemini, with xAI Grok as backup), with product recommendations and voice input
 - Human handover to a Community Connector. A Connector's answer can be added to the producer's approved facts, so the AI knows it next time.
 - "Order again" inquiries that appear on the producer dashboard
 - The AR overlay, using MindAR image tracking of the printed card (video and captions on the card)
