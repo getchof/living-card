@@ -1,6 +1,6 @@
 # The Living Card: plan (Tatweer Hackathon, Check-in 2)
 
-**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (password `dhafra-demo`)
+**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (password `[shared privately with the judges]`)
 
 ## What we are building
 
