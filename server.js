@@ -4,21 +4,25 @@ import path from "node:path";
 import QRCode from "qrcode";
 import { db, newId, slugify, UPLOAD_DIR } from "./lib/db.js";
 import { ask, aiStatus } from "./lib/assistant.js";
-import { login, logout, isAuthed, requireAuth, rateLimit, usingDevPassword } from "./lib/auth.js";
+import { login, logout, isAuthed, requireAuth, rateLimit, usingDevPassword, loginDisabled } from "./lib/auth.js";
+import { blobEnabled, blobUploadRoute, isBlobUrl, UPLOAD_KINDS } from "./lib/storage.js";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.resolve("public");
 
-app.set("trust proxy", 1); // correct https/IP behind Render, Railway, ngrok, etc.
+app.set("trust proxy", 1); // correct https/IP behind Vercel, Render, ngrok, etc.
 app.use(express.json({ limit: "300kb" }));
+// Locally Express serves public/; on Vercel the CDN does (express.static is ignored there).
 app.use(express.static(PUBLIC, { extensions: ["html"] }));
-app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "1h" }));
+if (!blobEnabled) app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "1h" }));
 
 const now = () => new Date().toISOString();
 const baseUrl = (req) => process.env.PUBLIC_BASE_URL?.replace(/\/$/, "") || `${req.protocol}://${req.get("host")}`;
 const SOURCES = new Set(["card", "pack", "link", "ar"]);
 const AVAIL = new Set(["in_stock", "low", "out"]);
+// Wrap async handlers so a rejected promise reaches the error handler.
+const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 const bilingual = (v, fallback = "") =>
   typeof v === "string" ? { en: v, ar: v } : { en: v?.en ?? fallback, ar: v?.ar || v?.en || fallback };
@@ -26,8 +30,9 @@ const bilingual = (v, fallback = "") =>
 const productsOf = (producerId) => db.filter("products", (p) => p.producerId === producerId);
 const bySlug = (slug) => db.find("producers", (p) => p.slug === slug);
 
-function requireProducer(req, res) {
-  const producer = bySlug(req.params.slug) || db.find("producers", (p) => p.id === req.params.slug);
+async function requireProducer(req, res) {
+  const key = req.params.slug;
+  const producer = (await bySlug(key)) || (await db.find("producers", (p) => p.id === key));
   if (!producer) res.status(404).json({ error: "Producer not found" });
   return producer;
 }
@@ -38,7 +43,17 @@ function toVtt(text) {
   return t.startsWith("WEBVTT") ? t : `WEBVTT\n\n${t}`;
 }
 
-// ---------- Pages ----------
+// Media the browser must read pixels/bytes from (canvas, MindAR) is served same-origin.
+const PROXIED = ["artwork", "arFront", "arMind"];
+function publicMedia(p) {
+  const media = { ...(p.media ?? {}) };
+  for (const k of PROXIED) {
+    if (media[k] && isBlobUrl(media[k])) media[k] = `/api/media/${p.slug}/${k}?v=${encodeURIComponent(media[k].slice(-12))}`;
+  }
+  return media;
+}
+
+// ---------- Pages (local; on Vercel see vercel.json rewrites) ----------
 app.get("/p/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "p.html")));
 app.get("/card/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "card.html")));
 app.get("/ar/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "ar.html")));
@@ -46,60 +61,78 @@ app.get("/ar/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "ar.html")));
 // ---------- Auth ----------
 app.post("/api/login", rateLimit("login", 10), login);
 app.post("/api/logout", logout);
-app.get("/api/me", (req, res) => res.json({ authed: isAuthed(req), devPassword: usingDevPassword }));
+app.get("/api/me", (req, res) =>
+  res.json({ authed: isAuthed(req), devPassword: usingDevPassword && !loginDisabled, loginDisabled, uploadMode: blobEnabled ? "blob" : "local" }),
+);
 
 // ---------- QR codes ----------
 // Same producer page for every QR; ?src= tells us whether it was the card or the packaging.
-app.get("/qr/:slug.svg", async (req, res) => {
-  const producer = bySlug(req.params.slug);
+app.get("/qr/:slug.svg", h(async (req, res) => {
+  const producer = await bySlug(req.params.slug);
   if (!producer) return res.status(404).end();
   const src = SOURCES.has(req.query.src) ? req.query.src : "card";
   const url = `${baseUrl(req)}/p/${producer.slug}?src=${src}`;
   const svg = await QRCode.toString(url, { type: "svg", errorCorrectionLevel: "M", margin: 1 });
   res.type("image/svg+xml").send(svg);
-});
+}));
 
 // ---------- Producers & products (public read) ----------
-const publicProducer = (p) => {
-  const connector = db.find("connectors", (c) => c.id === p.connectorId);
+async function publicProducer(p) {
+  const connector = await db.find("connectors", (c) => c.id === p.connectorId);
   const { subtitles, ...rest } = p;
   return {
     ...rest,
-    media: p.media ?? {},
+    media: publicMedia(p),
     subtitleLangs: Object.keys(subtitles ?? {}).filter((k) => subtitles[k]),
-    products: productsOf(p.id),
+    products: await productsOf(p.id),
     connector: connector ? { name: connector.name } : null,
   };
-};
+}
 
-app.get("/api/producers", (_req, res) => res.json(db.all("producers").map(publicProducer)));
+app.get("/api/producers", h(async (_req, res) => {
+  res.json(await Promise.all((await db.all("producers")).map(publicProducer)));
+}));
 
-app.get("/api/producers/:slug", (req, res) => {
-  const producer = requireProducer(req, res);
-  if (producer) res.json(publicProducer(producer));
-});
+app.get("/api/producers/:slug", h(async (req, res) => {
+  const producer = await requireProducer(req, res);
+  if (producer) res.json(await publicProducer(producer));
+}));
 
-app.get("/api/producers/:slug/subtitles/:lang.vtt", (req, res) => {
-  const producer = requireProducer(req, res);
+app.get("/api/producers/:slug/subtitles/:lang.vtt", h(async (req, res) => {
+  const producer = await requireProducer(req, res);
   if (!producer) return;
   const vtt = toVtt(producer.subtitles?.[req.params.lang]);
   if (!vtt) return res.status(404).end();
   res.type("text/vtt").send(vtt);
-});
+}));
+
+// Same-origin proxy for Blob-hosted artwork / AR files (small; needed for canvas + MindAR).
+app.get("/api/media/:slug/:kind", h(async (req, res) => {
+  const producer = await requireProducer(req, res);
+  if (!producer) return;
+  const url = producer.media?.[req.params.kind];
+  if (!PROXIED.includes(req.params.kind) || !url) return res.status(404).end();
+  if (!isBlobUrl(url)) return res.redirect(url);
+  const upstream = await fetch(url);
+  if (!upstream.ok) return res.status(502).end();
+  res.set("Content-Type", upstream.headers.get("content-type") || "application/octet-stream");
+  res.set("Cache-Control", "public, max-age=3600");
+  res.send(Buffer.from(await upstream.arrayBuffer()));
+}));
 
 // ---------- Producers & products (staff) ----------
-app.get("/api/admin/producers/:slug", requireAuth, (req, res) => {
-  const producer = requireProducer(req, res);
-  if (producer) res.json({ ...publicProducer(producer), subtitles: producer.subtitles ?? { en: "", ar: "" } });
-});
+app.get("/api/admin/producers/:slug", requireAuth, h(async (req, res) => {
+  const producer = await requireProducer(req, res);
+  if (producer) res.json({ ...(await publicProducer(producer)), subtitles: producer.subtitles ?? { en: "", ar: "" } });
+}));
 
-app.post("/api/producers", requireAuth, (req, res) => {
+app.post("/api/producers", requireAuth, h(async (req, res) => {
   const b = req.body || {};
   const nameEn = (b.name?.en ?? b.name ?? "").trim();
   if (!nameEn) return res.status(400).json({ error: "Producer name is required" });
   let slug = slugify(b.slug || nameEn);
-  while (bySlug(slug)) slug = `${slugify(nameEn)}-${Math.floor(Math.random() * 900 + 100)}`;
-  const producer = db.insert("producers", {
+  while (await bySlug(slug)) slug = `${slugify(nameEn)}-${Math.floor(Math.random() * 900 + 100)}`;
+  const producer = await db.insert("producers", {
     id: newId("pro"),
     slug,
     isSample: Boolean(b.isSample),
@@ -117,10 +150,10 @@ app.post("/api/producers", requireAuth, (req, res) => {
     createdAt: now(),
   });
   res.status(201).json(producer);
-});
+}));
 
-app.patch("/api/producers/:slug", requireAuth, (req, res) => {
-  const producer = requireProducer(req, res);
+app.patch("/api/producers/:slug", requireAuth, h(async (req, res) => {
+  const producer = await requireProducer(req, res);
   if (!producer) return;
   const b = req.body || {};
   const patch = {};
@@ -129,51 +162,60 @@ app.patch("/api/producers/:slug", requireAuth, (req, res) => {
   if (b.whatsapp !== undefined) patch.whatsapp = String(b.whatsapp).replace(/[^\d]/g, "");
   if (Array.isArray(b.approvedFacts)) patch.approvedFacts = b.approvedFacts.map(String).filter((s) => s.trim());
   if (b.subtitles) patch.subtitles = { en: String(b.subtitles.en ?? ""), ar: String(b.subtitles.ar ?? "") };
-  res.json(db.update("producers", producer.id, patch));
-});
+  res.json(await db.update("producers", producer.id, patch));
+}));
 
-// Raw-body uploads: video, card artwork, and the compiled AR target + its exact card-front image.
-const UPLOAD_KINDS = {
-  video: { types: { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" }, max: 80 },
-  artwork: { types: { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }, max: 10 },
-  arFront: { types: { "image/png": "png" }, max: 10 },
-  arMind: { types: { "application/octet-stream": "mind" }, max: 20 },
-};
+async function recordMedia(producer, kind, url) {
+  const patch = { media: { ...(producer.media ?? {}), [kind]: url } };
+  if (kind === "video") patch.videoUrl = url;
+  if (kind === "arMind") patch.media.arBuiltAt = now();
+  return db.update("producers", producer.id, patch);
+}
 
+// Vercel Blob: token exchange for browser uploads, then the dashboard records the URL.
+app.post("/api/blob-upload", requireAuth, h(blobUploadRoute));
+app.post("/api/producers/:slug/media", requireAuth, h(async (req, res) => {
+  const producer = await requireProducer(req, res);
+  if (!producer) return;
+  const { kind, url } = req.body || {};
+  if (!UPLOAD_KINDS[kind]) return res.status(400).json({ error: "Unknown upload kind" });
+  if (!isBlobUrl(url)) return res.status(400).json({ error: "Not a Vercel Blob URL" });
+  res.json(await recordMedia(producer, kind, url));
+}));
+
+// Local disk: raw-body upload.
 app.post(
   "/api/producers/:slug/upload/:kind",
   requireAuth,
   express.raw({ type: () => true, limit: "80mb" }),
-  (req, res) => {
-    const producer = requireProducer(req, res);
+  h(async (req, res) => {
+    if (blobEnabled) return res.status(400).json({ error: "This deployment uploads to Vercel Blob" });
+    const producer = await requireProducer(req, res);
     if (!producer) return;
-    const spec = UPLOAD_KINDS[req.params.kind];
+    const kind = req.params.kind;
+    const spec = UPLOAD_KINDS[kind];
     if (!spec) return res.status(400).json({ error: "Unknown upload kind" });
     const type = String(req.headers["content-type"] || "").split(";")[0];
     const ext = spec.types[type];
     if (!ext) return res.status(415).json({ error: `Unsupported file type ${type || "(none)"}` });
     if (!req.body?.length) return res.status(400).json({ error: "Empty file" });
-    if (req.body.length > spec.max * 1024 * 1024) return res.status(413).json({ error: `File too large (max ${spec.max} MB)` });
-
-    const file = `${producer.slug}-${req.params.kind}.${ext}`;
+    if (req.body.length > spec.max) return res.status(413).json({ error: `File too large (max ${spec.max / 1024 / 1024} MB)` });
+    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
     for (const old of fs.readdirSync(UPLOAD_DIR)) {
-      if (old.startsWith(`${producer.slug}-${req.params.kind}.`)) fs.rmSync(path.join(UPLOAD_DIR, old));
+      if (old.startsWith(`${producer.slug}-${kind}.`)) fs.rmSync(path.join(UPLOAD_DIR, old));
     }
+    const file = `${producer.slug}-${kind}.${ext}`;
     fs.writeFileSync(path.join(UPLOAD_DIR, file), req.body);
-    const url = `/uploads/${file}?v=${Date.now()}`;
-    const patch = { media: { ...(producer.media ?? {}), [req.params.kind]: url } };
-    if (req.params.kind === "video") patch.videoUrl = url;
-    if (req.params.kind === "arMind") patch.media.arBuiltAt = now();
-    res.json(db.update("producers", producer.id, patch));
-  },
+    res.json(await recordMedia(producer, kind, `/uploads/${file}?v=${Date.now()}`));
+  }),
 );
 
-app.post("/api/producers/:slug/products", requireAuth, (req, res) => {
-  const producer = requireProducer(req, res);
+app.post("/api/producers/:slug/products", requireAuth, h(async (req, res) => {
+  const producer = await requireProducer(req, res);
   if (!producer) return;
   const b = req.body || {};
   if (!(b.name?.en ?? b.name)) return res.status(400).json({ error: "Product name is required" });
-  const product = db.insert("products", {
+  const product = await db.insert("products", {
     id: newId("prd"),
     producerId: producer.id,
     name: bilingual(b.name),
@@ -184,9 +226,9 @@ app.post("/api/producers/:slug/products", requireAuth, (req, res) => {
     createdAt: now(),
   });
   res.status(201).json(product);
-});
+}));
 
-app.patch("/api/products/:id", requireAuth, (req, res) => {
+app.patch("/api/products/:id", requireAuth, h(async (req, res) => {
   const b = req.body || {};
   const patch = {};
   if (b.name !== undefined) patch.name = bilingual(b.name);
@@ -196,24 +238,24 @@ app.patch("/api/products/:id", requireAuth, (req, res) => {
     if (!AVAIL.has(b.availability)) return res.status(400).json({ error: "Invalid availability" });
     patch.availability = b.availability;
   }
-  const row = db.update("products", req.params.id, patch);
+  const row = await db.update("products", req.params.id, patch);
   row ? res.json(row) : res.status(404).json({ error: "Product not found" });
-});
+}));
 
-app.delete("/api/products/:id", requireAuth, (req, res) => {
-  db.remove("products", req.params.id) ? res.status(204).end() : res.status(404).json({ error: "Product not found" });
-});
+app.delete("/api/products/:id", requireAuth, h(async (req, res) => {
+  (await db.remove("products", req.params.id)) ? res.status(204).end() : res.status(404).json({ error: "Product not found" });
+}));
 
 // ---------- Scan tracking (public) ----------
 // A visit counts as a "return" if the same browser visited this producer more than 30 minutes ago.
-app.post("/api/scan", rateLimit("scan", 60), (req, res) => {
+app.post("/api/scan", rateLimit("scan", 60), h(async (req, res) => {
   const { slug, src, visitorId } = req.body || {};
-  const producer = bySlug(slug);
+  const producer = await bySlug(slug);
   if (!producer || !visitorId) return res.status(400).json({ error: "slug and visitorId required" });
-  const previous = db.filter("scans", (s) => s.producerId === producer.id && s.visitorId === visitorId);
+  const previous = await db.filter("scans", (s) => s.producerId === producer.id && s.visitorId === visitorId);
   const lastAt = previous.length ? Math.max(...previous.map((s) => Date.parse(s.at))) : 0;
   const isReturn = lastAt > 0 && Date.now() - lastAt > 30 * 60 * 1000;
-  db.insert("scans", {
+  await db.insert("scans", {
     id: newId("scn"),
     producerId: producer.id,
     visitorId: String(visitorId).slice(0, 64),
@@ -222,16 +264,16 @@ app.post("/api/scan", rateLimit("scan", 60), (req, res) => {
     at: now(),
   });
   res.json({ visits: previous.length + 1, isReturn });
-});
+}));
 
 // ---------- Inquiries / reorders ----------
-app.post("/api/inquiries", rateLimit("inquiry", 10), (req, res) => {
+app.post("/api/inquiries", rateLimit("inquiry", 10), h(async (req, res) => {
   const b = req.body || {};
-  const producer = bySlug(b.slug);
+  const producer = await bySlug(b.slug);
   if (!producer) return res.status(400).json({ error: "Unknown producer" });
   if (!String(b.contact || "").trim()) return res.status(400).json({ error: "Contact (phone or email) is required" });
-  const product = b.productId ? db.find("products", (p) => p.id === b.productId && p.producerId === producer.id) : null;
-  const inquiry = db.insert("inquiries", {
+  const product = b.productId ? await db.find("products", (p) => p.id === b.productId && p.producerId === producer.id) : null;
+  const inquiry = await db.insert("inquiries", {
     id: newId("inq"),
     producerId: producer.id,
     productId: product?.id ?? null,
@@ -246,40 +288,41 @@ app.post("/api/inquiries", rateLimit("inquiry", 10), (req, res) => {
     createdAt: now(),
   });
   res.status(201).json({ id: inquiry.id, status: inquiry.status });
-});
+}));
 
-app.get("/api/inquiries", requireAuth, (req, res) => {
-  const rows = req.query.producerId ? db.filter("inquiries", (i) => i.producerId === req.query.producerId) : db.all("inquiries");
+app.get("/api/inquiries", requireAuth, h(async (req, res) => {
+  const rows = req.query.producerId
+    ? await db.filter("inquiries", (i) => i.producerId === req.query.producerId)
+    : await db.all("inquiries");
   res.json([...rows].reverse());
-});
+}));
 
-app.patch("/api/inquiries/:id", requireAuth, (req, res) => {
+app.patch("/api/inquiries/:id", requireAuth, h(async (req, res) => {
   const status = req.body?.status;
   if (!["new", "contacted", "closed"].includes(status)) return res.status(400).json({ error: "Invalid status" });
-  const row = db.update("inquiries", req.params.id, { status });
+  const row = await db.update("inquiries", req.params.id, { status });
   row ? res.json(row) : res.status(404).json({ error: "Not found" });
-});
+}));
 
 // ---------- AI assistant (public, rate-limited) ----------
-app.post("/api/assistant", rateLimit("assistant", 20), async (req, res) => {
+app.post("/api/assistant", rateLimit("assistant", 20), h(async (req, res) => {
   const { slug, messages, lang } = req.body || {};
-  const producer = bySlug(slug);
+  const producer = await bySlug(slug);
   if (!producer) return res.status(404).json({ error: "Unknown producer" });
   const history = (Array.isArray(messages) ? messages : [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-10);
   if (history.at(-1)?.role !== "user") return res.status(400).json({ error: "Last message must be the visitor's question" });
-  const result = await ask(producer, productsOf(producer.id), history, lang === "ar" ? "ar" : "en");
-  res.json(result);
-});
+  res.json(await ask(producer, await productsOf(producer.id), history, lang === "ar" ? "ar" : "en"));
+}));
 
 // ---------- Human handover to Community Connector ----------
-app.post("/api/handovers", rateLimit("handover", 10), (req, res) => {
+app.post("/api/handovers", rateLimit("handover", 10), h(async (req, res) => {
   const b = req.body || {};
-  const producer = bySlug(b.slug);
+  const producer = await bySlug(b.slug);
   if (!producer) return res.status(400).json({ error: "Unknown producer" });
   if (!String(b.question || "").trim()) return res.status(400).json({ error: "Question required" });
-  const row = db.insert("handovers", {
+  const row = await db.insert("handovers", {
     id: newId("hnd"),
     producerId: producer.id,
     connectorId: producer.connectorId,
@@ -291,49 +334,54 @@ app.post("/api/handovers", rateLimit("handover", 10), (req, res) => {
     createdAt: now(),
   });
   res.status(201).json({ id: row.id, status: row.status });
-});
+}));
 
-app.get("/api/handovers", requireAuth, (_req, res) => res.json([...db.all("handovers")].reverse()));
+app.get("/api/handovers", requireAuth, h(async (_req, res) => res.json([...(await db.all("handovers"))].reverse())));
 
-app.patch("/api/handovers/:id", requireAuth, (req, res) => {
+app.patch("/api/handovers/:id", requireAuth, h(async (req, res) => {
   const b = req.body || {};
   const patch = {};
   if (b.reply !== undefined) patch.reply = String(b.reply).slice(0, 2000);
   if (["open", "answered"].includes(b.status)) patch.status = b.status;
-  const row = db.update("handovers", req.params.id, patch);
+  const row = await db.update("handovers", req.params.id, patch);
   if (!row) return res.status(404).json({ error: "Not found" });
   // Teach the assistant: an answered question can become an approved fact.
   if (b.addToFacts && row.reply) {
-    const producer = db.find("producers", (p) => p.id === row.producerId);
-    db.update("producers", producer.id, { approvedFacts: [...producer.approvedFacts, `Q: ${row.question} A: ${row.reply}`] });
+    const producer = await db.find("producers", (p) => p.id === row.producerId);
+    await db.update("producers", producer.id, { approvedFacts: [...producer.approvedFacts, `Q: ${row.question} A: ${row.reply}`] });
   }
   res.json(row);
-});
+}));
 
-app.get("/api/connectors", requireAuth, (_req, res) => res.json(db.all("connectors")));
+app.get("/api/connectors", requireAuth, h(async (_req, res) => res.json(await db.all("connectors"))));
 
 // ---------- Analytics ----------
-app.get("/api/analytics", requireAuth, (_req, res) => {
-  const scans = db.all("scans");
-  const out = db.all("producers").map((p) => {
-    const mine = scans.filter((s) => s.producerId === p.id);
-    const visitors = new Set(mine.map((s) => s.visitorId));
-    const returning = new Set(mine.filter((s) => s.isReturn).map((s) => s.visitorId));
-    const bySrc = { card: 0, pack: 0, link: 0, ar: 0 };
-    for (const s of mine) bySrc[s.src] = (bySrc[s.src] || 0) + 1;
-    return {
-      producerId: p.id,
-      name: p.name.en,
-      scans: mine.length,
-      uniqueVisitors: visitors.size,
-      returningVisitors: returning.size,
-      bySrc,
-      inquiries: db.filter("inquiries", (i) => i.producerId === p.id).length,
-      openHandovers: db.filter("handovers", (h) => h.producerId === p.id && h.status === "open").length,
-    };
-  });
-  res.json(out);
-});
+app.get("/api/analytics", requireAuth, h(async (_req, res) => {
+  const [scans, producers, inquiries, handovers] = await Promise.all(
+    ["scans", "producers", "inquiries", "handovers"].map((t) => db.all(t)),
+  );
+  res.json(
+    producers.map((p) => {
+      const mine = scans.filter((s) => s.producerId === p.id);
+      const bySrc = { card: 0, pack: 0, link: 0, ar: 0 };
+      for (const s of mine) bySrc[s.src] = (bySrc[s.src] || 0) + 1;
+      return {
+        producerId: p.id,
+        name: p.name.en,
+        scans: mine.length,
+        uniqueVisitors: new Set(mine.map((s) => s.visitorId)).size,
+        returningVisitors: new Set(mine.filter((s) => s.isReturn).map((s) => s.visitorId)).size,
+        bySrc,
+        inquiries: inquiries.filter((i) => i.producerId === p.id).length,
+        openHandovers: handovers.filter((x) => x.producerId === p.id && x.status === "open").length,
+      };
+    }),
+  );
+}));
+
+app.get("/api/health", h(async (_req, res) => {
+  res.json({ ok: true, db: db.kind, uploads: blobEnabled ? "vercel-blob" : "local", ai: aiStatus(), loginDisabled });
+}));
 
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
 
@@ -343,8 +391,12 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: "Server error" });
 });
 
-app.listen(PORT, () => {
-  const ai = aiStatus();
-  console.log(`Living Card running at http://localhost:${PORT}  |  assistant: ${ai}`);
-  if (usingDevPassword) console.warn('Dashboard password is the dev default "dhafra-demo". Set ADMIN_PASSWORD before deploying.');
-});
+// Vercel imports the app; locally we listen.
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Living Card running at http://localhost:${PORT}  |  db: ${db.kind}  |  uploads: ${blobEnabled ? "vercel-blob" : "local"}  |  assistant: ${aiStatus()}`);
+    if (usingDevPassword) console.warn('Dashboard password is the dev default "dhafra-demo". Set ADMIN_PASSWORD before deploying.');
+  });
+}
+
+export default app;

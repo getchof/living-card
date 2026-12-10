@@ -3,6 +3,7 @@ import { api, esc, toast } from "/common.js";
 let producers = [];
 let connectors = [];
 let current = localStorage.getItem("lc_dash_producer") || null;
+let uploadMode = "local"; // "blob" when deployed with Vercel Blob (from /api/me)
 const AV = { in_stock: "In stock", low: "Low stock", out: "Out of stock" };
 const when = (iso) => new Date(iso).toLocaleString();
 const nameOf = (id) => producers.find((p) => p.id === id)?.name.en ?? "—";
@@ -220,7 +221,21 @@ async function producerTab() {
   const preview = document.getElementById("preview");
   drawCardFront(preview, p).catch(() => {});
 
+  const EXT = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/octet-stream": "mind" };
   const upload = async (kind, blob, type) => {
+    type = type || blob.type;
+    if (uploadMode === "blob") {
+      // Deployed on Vercel: send the file straight to Vercel Blob, then record its URL.
+      const { upload: blobUpload } = await import("https://esm.sh/@vercel/blob@2.9.0/client");
+      const stored = await blobUpload(`${p.slug}/${kind}.${EXT[type] || "bin"}`, blob, {
+        access: "public",
+        handleUploadUrl: "/api/blob-upload",
+        clientPayload: JSON.stringify({ kind }),
+        contentType: type,
+        multipart: blob.size > 20 * 1024 * 1024,
+      });
+      return api(`/api/producers/${p.id}/media`, { body: { kind, url: stored.url } });
+    }
     const res = await fetch(`/api/producers/${p.id}/upload/${kind}`, {
       method: "POST",
       headers: { "Content-Type": type || blob.type },
@@ -378,7 +393,9 @@ document.getElementById("tabs").onclick = (e) => {
   if (b) show(b.dataset.tab);
 };
 
-if (!(await api("/api/me")).authed) {
+const me = await api("/api/me");
+uploadMode = me.uploadMode || "local";
+if (!me.authed) {
   location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
 } else {
   await loadAll();

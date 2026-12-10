@@ -76,9 +76,30 @@ The Gemini and Grok requests were checked against mock APIs, including request s
 
 ## Deploy
 
-The app stores data in `DATA_DIR` (`db.json` + `uploads/`), so it needs a persistent disk. **Vercel serverless won't keep it.**
+The app picks its storage from environment variables:
 
-- **Render:** `render.yaml` is included (New → Blueprint). Set `ADMIN_PASSWORD`, `GEMINI_API_KEY` (and optionally `XAI_API_KEY`), and `PUBLIC_BASE_URL` (the https URL Render gives you).
+| Variable present | Data | Uploads |
+|---|---|---|
+| neither | `data/db.json` on disk | `data/uploads/` on disk |
+| `DATABASE_URL` | Postgres (Neon) | |
+| `BLOB_READ_WRITE_TOKEN` | | Vercel Blob (browser uploads directly) |
+
+### Vercel (recommended)
+
+1. **vercel.com → Add New → Project →** import the GitHub repo `living-card`. Keep the defaults and deploy.
+2. **Storage tab → Create → Neon (Postgres)** and connect it to the project. This adds `DATABASE_URL`.
+3. **Storage tab → Create → Blob**, connect it, and tick the option to add a **read-write token**. This adds `BLOB_READ_WRITE_TOKEN`.
+4. **Settings → Environment Variables:** add `ADMIN_PASSWORD` (required: login is disabled without it), `GEMINI_API_KEY`, optionally `XAI_API_KEY`, and `PUBLIC_BASE_URL` = your `https://<project>.vercel.app` URL.
+5. **Deployments → Redeploy** so the new variables take effect.
+6. Open `/api/health`. It should say `"db":"postgres"` and `"uploads":"vercel-blob"`. The sample producer is created automatically on first use.
+
+Notes:
+- Database and Blob are on Vercel/Neon free plans. Free Neon pauses after 5 minutes idle, so the first request after a pause takes a second longer.
+- Artwork and AR files are limited to 4 MB on Vercel (they are passed through the app); videos up to 80 MB go straight to Blob.
+- After deploying, test AR once on a phone with an uploaded video. The video is loaded from Blob storage, and AR needs Blob to allow cross-origin loading.
+
+### Other options
+
 - **Docker / Railway / VPS:** use the `Dockerfile` and mount a volume at `/var/data`.
 - **Quick demo from a laptop:** `npm start`, then `ngrok http 3000`. Set `PUBLIC_BASE_URL` to the ngrok https URL and restart.
 
@@ -99,8 +120,9 @@ All seed data is marked as sample/demo. Don't present demo inquiries as real sal
 ## Project layout
 
 ```
-server.js            Express app: pages, API, uploads, auth, analytics
-lib/db.js            JSON-file store (tables mirror a future Supabase schema)
+server.js            Express app: pages, API, uploads, auth, analytics (exported for Vercel)
+lib/db.js            Data store: Postgres (DATABASE_URL) or local JSON file
+lib/storage.js       Uploads: Vercel Blob (BLOB_READ_WRITE_TOKEN) or local disk
 lib/assistant.js     Gemini / Grok assistant + offline fallback
 lib/auth.js          Staff login cookie + rate limiter
 public/p.*           Visitor page          public/ar.*        AR view
