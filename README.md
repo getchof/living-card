@@ -51,7 +51,7 @@ The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is
 
 - **QR:** a unique code per producer (`/qr/:slug.svg`), scan-source tracking, and a printable card.
 - **AR:** MindAR + A-Frame image tracking of the printed card front. The video is overlaid on the card with captions in the chosen language, plus a tap-for-sound button and an info panel with *Order again* / *Ask a question*. If the camera is blocked or unsupported, a fallback links to the regular page.
-- **AI:** Google Gemini (`gemini-flash-latest`, free tier available) first, then xAI Grok as a backup, then offline keyword matching. Each step is tried only if the one before is missing or fails, and offline answers are labelled as such. Answers are structured JSON. The assistant only uses the producer's approved facts and recommends in-stock products. You can change the order with `AI_PROVIDERS` and the models with `GEMINI_MODEL` / `GROK_MODEL`.
+- **AI:** Google Gemini (`gemini-3.5-flash-lite`, free tier available; change with `GEMINI_MODEL`) first, then xAI Grok as a backup, then offline keyword matching. Each step is tried only if the one before is missing or fails, and offline answers are labelled as such. Answers are structured JSON. The assistant only uses the producer's approved facts and recommends in-stock products. You can change the order with `AI_PROVIDERS` and the models with `GEMINI_MODEL` / `GROK_MODEL`.
 - **Voice questions** through browser speech recognition, with typing as the fallback.
 - **Human handover:** unanswered questions go to the Connector inbox. Answering one can add it to the producer's approved facts, so the AI knows it next time.
 - **Bilingual:** Arabic/English UI and content, with full RTL.
