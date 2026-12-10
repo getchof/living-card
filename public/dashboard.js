@@ -226,7 +226,7 @@ async function producerTab() {
     type = type || blob.type;
     if (uploadMode === "blob") {
       // Deployed on Vercel: send the file straight to Vercel Blob, then record its URL.
-      const { upload: blobUpload } = await import("https://esm.sh/@vercel/blob@2.9.0/client");
+      const { upload: blobUpload } = await import("/vendor/vercel-blob-client.js");
       const stored = await blobUpload(`${p.slug}/${kind}.${EXT[type] || "bin"}`, blob, {
         access: "public",
         handleUploadUrl: "/api/blob-upload",
@@ -284,7 +284,7 @@ async function producerTab() {
       status.textContent = "Drawing card…";
       await drawCardFront(preview, p);
       status.textContent = "Loading MindAR compiler…";
-      const { Compiler } = await import("https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js");
+      const { Compiler } = await import("/vendor/mind-ar-1.2.5/mindar-image.prod.js");
       const compiler = new Compiler();
       status.textContent = "Compiling tracking target…";
       await compiler.compileImageTargets([preview], (pct) => (bar.value = pct));
