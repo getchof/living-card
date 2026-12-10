@@ -10,21 +10,28 @@
 <body>
   <header class="topbar">
     <a class="brand" href="/">The Living Card<small>Producer & Connector dashboard</small></a>
-    <button class="ghost small" id="logout" style="color:#fff;border-color:#fff">Log out</button>
+    <div class="row">
+      <button class="ghost small" id="simpleBtn" aria-pressed="false" style="color:#fff;border-color:#fff" title="Bigger buttons, fewer options">🅰 Simple mode</button>
+      <button class="ghost small" id="logout" style="color:#fff;border-color:#fff">Log out</button>
+    </div>
   </header>
   <main class="wrap wide">
     <div class="tabs" id="tabs">
       <button data-tab="overview" class="active">Overview</button>
       <button data-tab="inquiries">Inquiries <span id="inqCount"></span></button>
       <button data-tab="handovers">Connector inbox <span id="hndCount"></span></button>
+      <button data-tab="snap">🎤📷 Speak &amp; Snap</button>
       <button data-tab="producer">Producer profile & products</button>
+      <button data-tab="waiting">🔔 Waiting list <span id="waitCount"></span></button>
       <button data-tab="register">+ Register producer</button>
     </div>
 
     <section id="tab-overview"></section>
     <section id="tab-inquiries" class="hidden"></section>
     <section id="tab-handovers" class="hidden"></section>
+    <section id="tab-snap" class="hidden"></section>
     <section id="tab-producer" class="hidden"></section>
+    <section id="tab-waiting" class="hidden"></section>
     <section id="tab-register" class="hidden">
       <form class="card" id="registerForm">
         <h2>Register a producer</h2>

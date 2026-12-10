@@ -11,6 +11,45 @@ const chat = []; // {role, content, mode?, needs_human?}
 const t = (k) => I18N[lang][k] ?? I18N.en[k] ?? k;
 const L = (obj) => obj?.[lang] || obj?.en || "";
 
+// ---------- Accessibility: read aloud, larger text, high contrast (remembered on this device) ----------
+let reading = false;
+let useSign = false;
+const a11y = JSON.parse(localStorage.getItem("lc_a11y") || '{"large":false,"contrast":false}');
+function applyA11y() {
+  document.documentElement.classList.toggle("a11y-large", a11y.large);
+  document.documentElement.classList.toggle("a11y-contrast", a11y.contrast);
+  localStorage.setItem("lc_a11y", JSON.stringify(a11y));
+}
+applyA11y();
+
+function pageScript() {
+  const parts = [L(producer.name), L(producer.tagline), producer.location];
+  if (producer.podMaker) parts.push(t("podBadge"));
+  parts.push(`${t("story")}. ${L(producer.story)}`, t("products"));
+  for (const p of producer.products) {
+    parts.push(`${L(p.name)}. ${t("priceLabel")}: ${p.price} ${lang === "ar" ? "درهم" : "dirhams"}. ${t(p.availability)}. ${L(p.description)}`);
+  }
+  return parts.filter(Boolean).join(". ");
+}
+
+function speak() {
+  const synth = window.speechSynthesis;
+  if (!synth) return toast("Read aloud isn't supported in this browser.");
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(pageScript());
+  u.lang = lang === "ar" ? "ar-SA" : "en-US";
+  const voice = synth.getVoices().find((v) => v.lang?.toLowerCase().startsWith(lang));
+  if (voice) u.voice = voice;
+  u.rate = 0.95;
+  u.onend = u.onerror = () => {
+    reading = false;
+    const b = document.getElementById("readBtn");
+    if (b) { b.textContent = t("readAloud"); b.setAttribute("aria-pressed", "false"); }
+  };
+  reading = true;
+  synth.speak(u);
+}
+
 function videoHtml(url) {
   if (!url) return `<div class="video"><div>🎥<br>${esc(t("noVideo"))}</div></div>`;
   const yt = url.match(/(?:youtu\.be\/|v=|shorts\/)([\w-]{11})/);
@@ -43,7 +82,11 @@ function render() {
             <span class="price">${p.price} ${esc(p.currency)}</span>
             <span class="pill ${p.availability}"><span aria-hidden="true">${{ in_stock: "✓", low: "!", out: "✕" }[p.availability] ?? ""}</span> ${esc(t(p.availability))}</span>
           </div>
-          <button class="small" style="width:100%" data-order="${p.id}" ${p.availability === "out" ? "disabled" : ""}>${esc(t("orderAgain"))}</button>
+          ${
+            p.availability === "out"
+              ? `<button class="small ghost" style="width:100%" data-notify="${p.id}">${esc(t("notifyMe"))}</button>`
+              : `<button class="small" style="width:100%" data-order="${p.id}">${esc(t("orderAgain"))}</button>`
+          }
         </div>
       </div>`,
     )
@@ -59,15 +102,25 @@ function render() {
     ${producer.isSample ? `<p><span class="sample-badge">${esc(t("sampleNote"))}</span></p>` : ""}
     ${visit?.isReturn ? `<div class="welcome-back">${esc(t("welcomeBack").replace("{n}", visit.visits))}</div>` : ""}
 
+    <div class="a11y-bar" role="toolbar" aria-label="${esc(t("a11yBar"))}">
+      <button class="ghost small" id="readBtn" aria-pressed="${reading}">${esc(t(reading ? "stopReading" : "readAloud"))}</button>
+      <button class="ghost small" id="largeBtn" aria-pressed="${a11y.large}">${esc(t("largeText"))}</button>
+      <button class="ghost small" id="contrastBtn" aria-pressed="${a11y.contrast}">${esc(t("contrast"))}</button>
+    </div>
+
     <section class="hero">
       <h1>${esc(L(producer.name))}</h1>
       <p class="muted">${esc(L(producer.tagline))} · ${esc(producer.location)}</p>
+      ${producer.podMaker ? `<p><span class="pod-badge">💜 ${esc(t("podBadge"))}</span></p>` : ""}
     </section>
 
     <section class="card">
       <h2>${esc(t("meetMaker"))}</h2>
-      ${producer.media?.arMind ? `<p><a class="btn green" href="/ar/${slug}">${esc(t("viewAR"))}</a></p>` : ""}
-      ${videoHtml(producer.videoUrl)}
+      <div class="row" style="margin-bottom:.8rem">
+        ${producer.media?.arMind ? `<a class="btn green" href="/ar/${slug}">${esc(t("viewAR"))}</a>` : ""}
+        ${producer.media?.signVideo ? `<button class="ghost" id="signBtn">${esc(t(useSign ? "standardVersion" : "signVersion"))}</button>` : ""}
+      </div>
+      ${videoHtml(useSign && producer.media?.signVideo ? producer.media.signVideo : producer.videoUrl)}
       <h3 style="margin-top:1rem">${esc(t("story"))}</h3>
       <p>${esc(L(producer.story))}</p>
       ${producer.connector ? `<p class="small muted">${esc(t("supportedBy"))}: ${esc(producer.connector.name)}</p>` : ""}
@@ -108,6 +161,22 @@ function render() {
         <textarea name="message" rows="2"></textarea>
         <p class="small muted">${esc(t("orderNote"))}</p>
         <div class="row"><button>${esc(t("submit"))}</button>${wa}</div>
+      </form>
+    </section>
+
+    <section class="card notify-card" id="notify">
+      <h2>${esc(t("notifyTitle"))}</h2>
+      <p class="muted">${esc(t("notifyLead"))}</p>
+      <form id="notifyForm">
+        <div class="grid2">
+          <div><label>${esc(t("product"))}</label>
+            <select name="productId"><option value="">${esc(t("notifyAny"))}</option>
+              ${producer.products.map((p) => `<option value="${p.id}">${esc(L(p.name))}${p.availability === "out" ? ` (${esc(t("out"))})` : ""}</option>`).join("")}
+            </select></div>
+          <div><label>${esc(t("contact"))}</label><input name="contact" required autocomplete="tel" /></div>
+        </div>
+        <label class="row consent"><input type="checkbox" name="consent" required style="width:auto" /> ${esc(t("notifyConsent"))}</label>
+        <p><button>${esc(t("notifySubmit"))}</button></p>
       </form>
     </section>
   `;
@@ -159,6 +228,50 @@ async function sendQuestion(text) {
 }
 
 function wire() {
+  document.getElementById("readBtn").onclick = (e) => {
+    if (reading) {
+      window.speechSynthesis?.cancel();
+      reading = false;
+    } else speak();
+    e.target.textContent = t(reading ? "stopReading" : "readAloud");
+    e.target.setAttribute("aria-pressed", String(reading));
+  };
+  document.getElementById("largeBtn").onclick = (e) => {
+    a11y.large = !a11y.large;
+    applyA11y();
+    e.target.setAttribute("aria-pressed", String(a11y.large));
+  };
+  document.getElementById("contrastBtn").onclick = (e) => {
+    a11y.contrast = !a11y.contrast;
+    applyA11y();
+    e.target.setAttribute("aria-pressed", String(a11y.contrast));
+  };
+  const signBtn = document.getElementById("signBtn");
+  if (signBtn) signBtn.onclick = () => { useSign = !useSign; render(); };
+
+  // "Notify me": out-of-stock buttons jump to the form with the product picked.
+  document.querySelectorAll("[data-notify]").forEach((b) => {
+    b.onclick = () => {
+      const f = document.getElementById("notifyForm");
+      f.productId.value = b.dataset.notify;
+      document.getElementById("notify").scrollIntoView({ behavior: "smooth" });
+      f.contact.focus({ preventScroll: true });
+    };
+  });
+  document.getElementById("notifyForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api("/api/subscriptions", {
+        body: { slug, productId: f.productId.value, contact: f.contact.value, consent: f.consent.checked, lang },
+      });
+      f.reset();
+      toast(t("notifyDone"));
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+
   document.getElementById("askForm").onsubmit = (e) => {
     e.preventDefault();
     const q = document.getElementById("q");

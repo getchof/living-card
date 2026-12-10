@@ -8,6 +8,34 @@ const AV = { in_stock: "In stock", low: "Low stock", out: "Out of stock" };
 const when = (iso) => new Date(iso).toLocaleString();
 const nameOf = (id) => producers.find((p) => p.id === id)?.name.en ?? "—";
 
+const EXT = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/octet-stream": "mind" };
+// Upload a file for producer `p`. productId set → a product photo; otherwise producer media (video, artwork, AR files).
+async function uploadMedia(p, kind, blob, type, productId) {
+  type = type || blob.type;
+  if (uploadMode === "blob") {
+    // Deployed on Vercel: send the file straight to Vercel Blob, then record its URL.
+    const { upload: blobUpload } = await import("/vendor/vercel-blob-client.js");
+    const stored = await blobUpload(`${p.slug}/${productId ?? kind}.${EXT[type] || "bin"}`, blob, {
+      access: "public",
+      handleUploadUrl: "/api/blob-upload",
+      clientPayload: JSON.stringify({ kind }),
+      contentType: type,
+      multipart: blob.size > 20 * 1024 * 1024,
+    });
+    return productId
+      ? api(`/api/products/${productId}/media`, { body: { url: stored.url } })
+      : api(`/api/producers/${p.id}/media`, { body: { kind, url: stored.url } });
+  }
+  const res = await fetch(productId ? `/api/products/${productId}/upload` : `/api/producers/${p.id}/upload/${kind}`, {
+    method: "POST",
+    headers: { "Content-Type": type },
+    body: blob,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+  return data;
+}
+
 async function loadAll() {
   [producers, connectors] = await Promise.all([api("/api/producers"), api("/api/connectors")]);
   if (!producers.some((p) => p.id === current)) current = producers[0]?.id ?? null;
@@ -18,7 +46,7 @@ async function loadAll() {
 function show(tab) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${tab}`));
-  ({ overview, inquiries, handovers, producer: producerTab }[tab] ?? (() => {}))();
+  ({ overview, inquiries, handovers, producer: producerTab, snap: snapTab, waiting: waitingTab }[tab] ?? (() => {}))();
 }
 
 // Price guide: your unit price + a range bar of other producers (min–max, median tick, your dot).
@@ -104,6 +132,7 @@ async function overview() {
           <div class="kpi"><span>Unique visitors</span><b>${s.uniqueVisitors}</b><small>different phones</small></div>
           <div class="kpi"><span>Returning visitors</span><b>${s.returningVisitors}</b><small>${returnRate}% came back</small></div>
           <div class="kpi"><span>Inquiries</span><b>${s.inquiries}</b><small>${fresh} new</small></div>
+          <div class="kpi ${s.waitingSubscribers ? "attn" : ""}"><span>Waiting for harvest</span><b>${s.waitingSubscribers ?? 0}</b><small>asked to be notified</small></div>
           <div class="kpi ${s.openHandovers ? "attn" : ""}"><span>Open handovers</span><b>${s.openHandovers}</b><small>${s.openHandovers ? "waiting for a reply" : "all answered"}</small></div>
         </div>
 
@@ -230,6 +259,222 @@ async function handovers() {
   });
 }
 
+// ---------- Speak & Snap: photo + voice → listing (for producers who can't easily type) ----------
+let snap = { photo: null, preview: "", transcript: "", draft: null, market: null, mode: "", lang: "ar" };
+
+// Downscale a photo in the browser: smaller uploads, faster AI.
+async function shrinkImage(file, maxSide) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+}
+const blobToBase64 = (blob) =>
+  new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
+
+async function snapTab() {
+  const el = document.getElementById("tab-snap");
+  const p = producers.find((x) => x.id === current);
+  if (!p) return (el.innerHTML = "<p class='muted'>Register a producer first.</p>");
+  if (!Object.keys(snapCats).length) snapCats = (await api(`/api/admin/price-guide/${p.id}`)).categories;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const d = snap.draft;
+  el.innerHTML = `
+    <div class="card snap">
+      <div class="row"><h2 class="grow" style="margin:0">🎤📷 Speak &amp; Snap</h2>
+        <select id="snapProducer" style="width:auto" aria-label="Producer">${producers.map((x) => `<option value="${x.id}" ${x.id === current ? "selected" : ""}>${esc(x.name.en)}</option>`).join("")}</select></div>
+      <p class="muted">Add a product without typing: take a photo, then <b>say</b> what it is, how big, and the price. We write the listing in Arabic and English, and you check it before it goes live. Made for People of Determination, elders and anyone who prefers talking to typing.</p>
+
+      <div class="snap-steps">
+        <label class="snap-btn" for="snapPhoto">
+          ${snap.preview ? `<img src="${snap.preview}" alt="Product photo">` : `<span class="snap-ico">📷</span>`}
+          <b>1 · ${snap.preview ? "Change photo" : "Take a photo"}</b>
+          <input type="file" id="snapPhoto" accept="image/*" capture="environment" hidden>
+        </label>
+        <div class="snap-btn ${SR ? "" : "disabled"}">
+          <span class="snap-ico" id="micIco">🎤</span>
+          <b>2 · Speak</b>
+          <div class="row" style="justify-content:center">
+            <button type="button" class="${snap.lang === "ar" ? "" : "ghost"} small" data-snaplang="ar">العربية</button>
+            <button type="button" class="${snap.lang === "en" ? "" : "ghost"} small" data-snaplang="en">English</button>
+          </div>
+          <button type="button" class="big" id="snapMic" ${SR ? "" : "disabled"}>${SR ? "Tap and talk" : "Voice not supported here – type below"}</button>
+        </div>
+      </div>
+      <label for="snapText">What you said (you can also type or fix it here)</label>
+      <textarea id="snapText" rows="3" dir="auto" placeholder="e.g. خلاص من مزرعتنا في ليوا، علبة كيلو، خمسة وأربعين درهم">${esc(snap.transcript)}</textarea>
+      <p><button class="green big" id="snapGo">✨ 3 · Create the listing</button> <span class="small muted" id="snapStatus"></span></p>
+    </div>
+
+    ${d ? `
+    <form class="card snap-draft" id="snapForm">
+      <div class="row"><h2 class="grow" style="margin:0">Check and publish</h2>
+        <span class="pill ${snap.mode === "gemini" ? "contacted" : "open"}">${snap.mode === "gemini" ? "✨ written by AI – please check" : "offline draft – please edit"}</span></div>
+      <div class="grid2">
+        <div><label>Name (EN)</label><input name="nameEn" value="${esc(d.name_en)}" required></div>
+        <div><label>Name (AR)</label><input name="nameAr" dir="rtl" value="${esc(d.name_ar)}"></div>
+        <div><label>Description (EN)</label><textarea name="descEn" rows="2">${esc(d.description_en)}</textarea></div>
+        <div><label>Description (AR)</label><textarea name="descAr" rows="2" dir="rtl">${esc(d.description_ar)}</textarea></div>
+        <div><label>Category</label><select name="category">${Object.entries(snapCats).map(([k, v]) => `<option value="${k}" ${k === d.category ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>
+        <div><label>Size</label><input name="size" value="${esc(d.size)}" placeholder="e.g. 1 kg"></div>
+        <div><label>Price (AED)</label><input name="price" type="number" min="0" step="0.5" value="${d.price_aed || (snap.market ? Math.round(snap.market.median) : "")}">
+          ${snap.market ? `<div class="small muted">💡 Other producers: ${snap.market.min}–${snap.market.max} AED for this size (median ${snap.market.median}, ${snap.market.peerCount} producers)${d.price_aed ? "" : " – pre-filled with the median"}</div>` : `<div class="small muted">No price guide yet for this category.</div>`}</div>
+        <div><label>Availability</label><select name="availability">${Object.entries(AV).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+      </div>
+      ${d.approved_fact ? `<label class="row" style="margin-top:.6rem"><input type="checkbox" name="addFact" checked style="width:auto"> Also teach the assistant: “${esc(d.approved_fact)}”</label>` : ""}
+      <p class="row"><button class="green big">✅ Publish product</button><button type="button" class="ghost" id="snapReset">Start over</button></p>
+    </form>` : ""}`;
+
+  document.getElementById("snapProducer").onchange = (e) => {
+    current = e.target.value;
+    localStorage.setItem("lc_dash_producer", current);
+    snapTab();
+  };
+  document.getElementById("snapPhoto").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    snap.photo = await shrinkImage(f, 1280);
+    snap.preview = URL.createObjectURL(snap.photo);
+    snap.transcript = document.getElementById("snapText").value;
+    snapTab();
+  };
+  document.querySelectorAll("[data-snaplang]").forEach((b) => (b.onclick = () => {
+    snap.lang = b.dataset.snaplang;
+    snap.transcript = document.getElementById("snapText").value;
+    snapTab();
+  }));
+  const mic = document.getElementById("snapMic");
+  if (SR && mic) mic.onclick = () => {
+    const rec = new SR();
+    rec.lang = snap.lang === "ar" ? "ar-AE" : "en-US";
+    rec.interimResults = true;
+    rec.continuous = true;
+    const box = document.getElementById("snapText");
+    const before = box.value ? box.value + " " : "";
+    mic.textContent = "Listening… tap to stop";
+    document.getElementById("micIco").classList.add("listening");
+    rec.onresult = (ev) => { box.value = before + [...ev.results].map((r) => r[0].transcript).join(" "); };
+    rec.onend = () => { mic.textContent = "Tap to talk again"; document.getElementById("micIco")?.classList.remove("listening"); };
+    rec.onerror = (ev) => toast(`Microphone: ${ev.error}`);
+    mic.onclick = () => rec.stop();
+    rec.start();
+  };
+  document.getElementById("snapGo").onclick = async (e) => {
+    snap.transcript = document.getElementById("snapText").value.trim();
+    if (!snap.transcript && !snap.photo) return toast("Take a photo or say something first");
+    e.target.disabled = true;
+    document.getElementById("snapStatus").textContent = "Writing the listing…";
+    try {
+      const small = snap.photo ? await shrinkImage(snap.photo, 1024) : null;
+      const r = await api(`/api/admin/listing-draft/${p.id}`, {
+        body: { transcript: snap.transcript, imageBase64: small ? await blobToBase64(small) : "", imageType: "image/jpeg" },
+      });
+      Object.assign(snap, { draft: r.draft, market: r.market, mode: r.draft.mode });
+      snapTab();
+      document.getElementById("snapForm")?.scrollIntoView({ behavior: "smooth" });
+    } catch (err) {
+      toast(err.message);
+      e.target.disabled = false;
+      document.getElementById("snapStatus").textContent = "";
+    }
+  };
+  document.getElementById("snapReset")?.addEventListener("click", () => {
+    snap = { photo: null, preview: "", transcript: "", draft: null, market: null, mode: "", lang: snap.lang };
+    snapTab();
+  });
+  const form = document.getElementById("snapForm");
+  if (form) form.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const btn = f.querySelector("button.green");
+    btn.disabled = true;
+    try {
+      const made = await api(`/api/producers/${p.id}/products`, {
+        body: {
+          name: { en: f.nameEn.value, ar: f.nameAr.value },
+          description: { en: f.descEn.value, ar: f.descAr.value },
+          price: f.price.value, availability: f.availability.value, category: f.category.value, size: f.size.value.trim(),
+        },
+      });
+      if (snap.photo) await uploadMedia(p, "productImage", snap.photo, "image/jpeg", made.id);
+      if (f.addFact?.checked) {
+        const full = await api(`/api/admin/producers/${p.id}`);
+        await api(`/api/producers/${p.id}`, { method: "PATCH", body: { approvedFacts: [...full.approvedFacts, snap.draft.approved_fact] } });
+      }
+      toast("Published! It's on the visitor page now.");
+      snap = { photo: null, preview: "", transcript: "", draft: null, market: null, mode: "", lang: snap.lang };
+      await loadAll();
+      snapTab();
+    } catch (err) {
+      toast(err.message);
+      btn.disabled = false;
+    }
+  };
+}
+let snapCats = {};
+
+// ---------- Waiting list ("Notify me at harvest") ----------
+const isPhone = (c) => /^\+?[\d\s()-]{7,}$/.test(c);
+function notifyText(s, p) {
+  const url = `${location.origin}/p/${p.slug}`;
+  const product = s.productName || (s.lang === "ar" ? "منتجاتنا" : "our products");
+  return s.lang === "ar"
+    ? `مرحباً! معك ${p.name.ar || p.name.en}. ${product} متوفر الآن من الحصاد الجديد. يمكنك الطلب بالرد على هذه الرسالة أو من هنا: ${url}`
+    : `Hello! This is ${p.name.en}. ${product} is available again from the new harvest. Reply to order, or visit: ${url}`;
+}
+
+async function waitingTab() {
+  const el = document.getElementById("tab-waiting");
+  const subs = await api("/api/admin/subscriptions");
+  document.getElementById("waitCount").textContent = `(${subs.filter((s) => s.status === "waiting").length})`;
+  const groups = producers.map((p) => ({ p, rows: subs.filter((s) => s.producerId === p.id) })).filter((g) => g.rows.length);
+  el.innerHTML = `
+    <div class="card">
+      <h2>🔔 Waiting list</h2>
+      <p class="small muted">Visitors who asked to hear about new stock or the next harvest. Send each one a ready-written message in their language (WhatsApp or email), then mark them notified. Only staff can see these contacts.</p>
+    </div>
+    ${groups.map(({ p, rows }) => {
+      const backInStock = p.products.filter((x) => x.availability !== "out" && rows.some((s) => s.productId === x.id && s.status === "waiting"));
+      return `
+      <div class="card">
+        <div class="row"><h3 class="grow" style="margin:0">${esc(p.name.en)}</h3><span class="small muted">${rows.filter((s) => s.status === "waiting").length} waiting</span></div>
+        ${backInStock.length ? `<div class="welcome-back" style="margin:.6rem 0">✅ Back in stock: ${backInStock.map((x) => esc(x.name.en)).join(", ")}. Time to tell the people waiting!</div>` : ""}
+        <table>
+          <tr><th>Contact</th><th>Wants</th><th>Language</th><th>Since</th><th>Status</th><th></th></tr>
+          ${rows.map((s) => {
+            const text = encodeURIComponent(notifyText(s, p));
+            const link = isPhone(s.contact)
+              ? `https://wa.me/${s.contact.replace(/[^\d]/g, "")}?text=${text}`
+              : `mailto:${encodeURIComponent(s.contact)}?subject=${encodeURIComponent(p.name.en)}&body=${text}`;
+            return `<tr>
+              <td>${esc(s.contact)}</td>
+              <td>${esc(s.productName ?? "Any product")}</td>
+              <td>${s.lang === "ar" ? "العربية" : "English"}</td>
+              <td class="small">${when(s.createdAt)}</td>
+              <td><span class="pill ${s.status === "waiting" ? "open" : "contacted"}">${s.status}</span></td>
+              <td class="row" style="flex-wrap:nowrap">
+                <a class="btn small" target="_blank" rel="noopener" href="${link}" data-sent="${s.id}">${isPhone(s.contact) ? "WhatsApp" : "Email"} ↗</a>
+                <button class="ghost small" data-unsub="${s.id}" title="Remove">✕</button>
+              </td></tr>`;
+          }).join("")}
+        </table>
+      </div>`;
+    }).join("") || `<div class="card"><p class="muted">Nobody is waiting yet. Visitors can tap “Notify me” on a product page.</p></div>`}`;
+
+  el.querySelectorAll("[data-sent]").forEach((a) => a.addEventListener("click", async () => {
+    await api(`/api/admin/subscriptions/${a.dataset.sent}`, { method: "PATCH", body: { status: "notified" } });
+    setTimeout(waitingTab, 500);
+  }));
+  el.querySelectorAll("[data-unsub]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Remove this person from the waiting list?")) return;
+    await api(`/api/admin/subscriptions/${b.dataset.unsub}`, { method: "DELETE" });
+    waitingTab();
+  }));
+}
+
 async function producerTab() {
   const el = document.getElementById("tab-producer");
   if (!current) return (el.innerHTML = "<p class='muted'>Register a producer first.</p>");
@@ -247,7 +492,7 @@ async function producerTab() {
     </div>
 
     <div class="grid2">
-      <form class="card" id="profileForm">
+      <form class="card adv" id="profileForm">
         <h2>Profile</h2>
         <div class="row" style="align-items:flex-start">
           <img src="/qr/${p.slug}.svg?src=card" alt="QR" width="110" height="110" />
@@ -258,6 +503,8 @@ async function producerTab() {
           <div><label>Name (AR)</label><input name="nameAr" dir="rtl" value="${esc(p.name.ar)}" /></div>
         </div>
         <label>WhatsApp (digits only)</label><input name="whatsapp" value="${esc(p.whatsapp)}" />
+        <label class="row" style="margin-top:.6rem;color:var(--ink)"><input type="checkbox" name="podMaker" ${p.podMaker ? "checked" : ""} style="width:auto" />
+          Show the 💜 “Made by a Person of Determination” badge <span class="small muted">(only with the producer’s own consent)</span></label>
         <label>Meet-the-maker video URL (MP4 or YouTube)</label><input name="videoUrl" value="${esc(p.videoUrl)}" />
         <label>Story (EN)</label><textarea name="storyEn" rows="3">${esc(p.story.en)}</textarea>
         <label>Story (AR)</label><textarea name="storyAr" rows="3" dir="rtl">${esc(p.story.ar)}</textarea>
@@ -284,7 +531,7 @@ async function producerTab() {
             )
             .join("")}
         </table>
-        <form id="productForm" style="margin-top:1rem">
+        <form id="productForm" class="adv" style="margin-top:1rem">
           <h3>Add product</h3>
           <div class="grid2">
             <div><label>Name (EN) *</label><input name="nameEn" required /></div>
@@ -301,7 +548,7 @@ async function producerTab() {
       </div>
     </div>
 
-    <div class="card">
+    <div class="card adv">
       <div class="row"><h2 class="grow" style="margin:0">Price guide <span class="pill closed">🔒 private</span></h2>
         <span class="small muted">Only you and Connectors see this. Visitors never do.</span></div>
       <p class="small muted">Compares each product with the same category from other Dhafra Connect producers, per kg (or per item when there's no size). Shown only when at least ${pg.minPeers} other producers sell that category, so no single competitor's price is revealed.</p>
@@ -317,7 +564,7 @@ async function producerTab() {
       </table>
     </div>
 
-    <div class="card">
+    <div class="card adv">
       <h2>Media, subtitles & AR</h2>
       <div class="grid2">
         <div>
@@ -326,6 +573,11 @@ async function producerTab() {
           <p class="small">${p.videoUrl ? `Current: <a href="${esc(p.videoUrl)}" target="_blank">${esc(p.videoUrl.split("?")[0])}</a>` : "No video yet."}</p>
           <input type="file" id="videoFile" accept="video/mp4,video/webm,video/quicktime" />
           <p><button id="videoUpload" class="ghost">Upload video</button></p>
+          <h3>Sign-language version (optional)</h3>
+          <p class="small muted">The same story told in Emirati/Arabic sign language. Visitors get a “🤟 Sign language version” button.</p>
+          <p class="small">${p.media.signVideo ? "Sign-language video added ✓" : "None yet."}</p>
+          <input type="file" id="signFile" accept="video/mp4,video/webm,video/quicktime" />
+          <p><button id="signUpload" class="ghost">Upload sign-language video</button></p>
 
           <h3>2 · Subtitles (WebVTT)</h3>
           <p class="small muted">One cue per block: a time range, then the line. Example:<br><code>00:00.000 --> 00:04.000</code><br><code>Welcome to our farm in Liwa.</code></p>
@@ -357,33 +609,7 @@ async function producerTab() {
   const preview = document.getElementById("preview");
   drawCardFront(preview, p).catch(() => {});
 
-  const EXT = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/octet-stream": "mind" };
-  // productId set → a product photo; otherwise producer media (video, artwork, AR files).
-  const upload = async (kind, blob, type, productId) => {
-    type = type || blob.type;
-    if (uploadMode === "blob") {
-      // Deployed on Vercel: send the file straight to Vercel Blob, then record its URL.
-      const { upload: blobUpload } = await import("/vendor/vercel-blob-client.js");
-      const stored = await blobUpload(`${p.slug}/${productId ?? kind}.${EXT[type] || "bin"}`, blob, {
-        access: "public",
-        handleUploadUrl: "/api/blob-upload",
-        clientPayload: JSON.stringify({ kind }),
-        contentType: type,
-        multipart: blob.size > 20 * 1024 * 1024,
-      });
-      return productId
-        ? api(`/api/products/${productId}/media`, { body: { url: stored.url } })
-        : api(`/api/producers/${p.id}/media`, { body: { kind, url: stored.url } });
-    }
-    const res = await fetch(productId ? `/api/products/${productId}/upload` : `/api/producers/${p.id}/upload/${kind}`, {
-      method: "POST",
-      headers: { "Content-Type": type || blob.type },
-      body: blob,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
-    return data;
-  };
+  const upload = (kind, blob, type, productId) => uploadMedia(p, kind, blob, type, productId);
   const uploadButton = (btnId, inputId, kind) => {
     document.getElementById(btnId).onclick = async (e) => {
       const file = document.getElementById(inputId).files[0];
@@ -403,6 +629,7 @@ async function producerTab() {
     };
   };
   uploadButton("videoUpload", "videoFile", "video");
+  uploadButton("signUpload", "signFile", "signVideo");
   uploadButton("artUpload", "artFile", "artwork");
 
   document.getElementById("subSave").onclick = async () => {
@@ -456,6 +683,7 @@ async function producerTab() {
         name: { en: f.nameEn.value, ar: f.nameAr.value },
         story: { en: f.storyEn.value, ar: f.storyAr.value },
         whatsapp: f.whatsapp.value,
+        podMaker: f.podMaker.checked,
         videoUrl: f.videoUrl.value.trim(),
         approvedFacts: f.facts.value.split("\n"),
       },
@@ -562,14 +790,29 @@ document.getElementById("tabs").onclick = (e) => {
   if (b) show(b.dataset.tab);
 };
 
+// Simple mode: bigger buttons, fewer options, opens on Speak & Snap.
+const simpleBtn = document.getElementById("simpleBtn");
+function applySimple(on) {
+  document.body.classList.toggle("simple", on);
+  simpleBtn.setAttribute("aria-pressed", String(on));
+  localStorage.setItem("lc_simple", on ? "1" : "");
+}
+simpleBtn.onclick = () => {
+  const on = !document.body.classList.contains("simple");
+  applySimple(on);
+  if (on) show("snap");
+};
+applySimple(Boolean(localStorage.getItem("lc_simple")));
+
 const me = await api("/api/me");
 uploadMode = me.uploadMode || "local";
 if (!me.authed) {
   location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
 } else {
   await loadAll();
-  show("overview");
+  show(document.body.classList.contains("simple") ? "snap" : "overview");
   // badge counts
   api("/api/inquiries").then((r) => (document.getElementById("inqCount").textContent = `(${r.filter((x) => x.status === "new").length})`));
   api("/api/handovers").then((r) => (document.getElementById("hndCount").textContent = `(${r.filter((x) => x.status === "open").length})`));
+  api("/api/admin/subscriptions").then((r) => (document.getElementById("waitCount").textContent = `(${r.filter((x) => x.status === "waiting").length})`));
 }

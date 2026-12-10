@@ -218,3 +218,42 @@ th { color: var(--muted); font-weight: 600; }
 .pg-median { position: absolute; top: 3px; width: 2px; height: 16px; background: #7a6a58; transform: translateX(-1px); }
 .pg-you { position: absolute; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #a0592c; border: 2px solid #fff; box-shadow: 0 0 0 1px #a0592c; transform: translateX(-8px); }
 .pg-verdict { font-weight: 700; color: var(--ink); }
+
+/* ---------- Accessibility (visitor page) ---------- */
+.a11y-bar { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: flex-end; margin: .6rem 0 0; }
+.a11y-bar button[aria-pressed="true"] { background: var(--date); color: #fff; }
+html.a11y-large { font-size: 125%; }
+html.a11y-large .small { font-size: .95rem; }
+html.a11y-large button, html.a11y-large .btn { padding: .8rem 1.2rem; }
+html.a11y-contrast { --ink: #000; --muted: #222; --line: #000; --sand: #fff; --sand-2: #f2f2f2; --date: #5a1f00; --date-2: #3d1500; }
+html.a11y-contrast body { background: #fff; }
+html.a11y-contrast .card, html.a11y-contrast .prod, html.a11y-contrast input, html.a11y-contrast select, html.a11y-contrast textarea { border-width: 2px; }
+html.a11y-contrast a { text-decoration: underline; }
+html.a11y-contrast :focus-visible { outline: 3px solid #000; outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--date-2); outline-offset: 2px; }
+
+.pod-badge { display: inline-flex; align-items: center; gap: .3rem; background: #f1e8fb; color: #4b2a7a; border: 1px solid #d9c6f2; border-radius: 999px; padding: .25rem .75rem; font-weight: 600; font-size: .9rem; }
+.notify-card { background: linear-gradient(180deg, #fff, #fbf6ee); }
+.consent { font-size: .9rem; color: var(--ink); margin: .6rem 0 0; align-items: flex-start; flex-wrap: nowrap; }
+
+/* ---------- Speak & Snap ---------- */
+.snap-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0; }
+.snap-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; text-align: center; min-height: 210px; border: 2px dashed var(--line); border-radius: 18px; background: var(--sand); padding: 1rem; cursor: pointer; margin: 0; color: var(--ink); }
+.snap-btn:hover { border-color: var(--date); }
+.snap-btn img { max-height: 140px; max-width: 100%; border-radius: 12px; object-fit: cover; }
+.snap-btn.disabled { opacity: .6; }
+.snap-ico { font-size: 3.2rem; line-height: 1; }
+.snap-ico.listening { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.18); } }
+.snap textarea { font-size: 1.1rem; }
+.snap-draft { border: 2px solid var(--palm); }
+button.big, .btn.big { padding: .85rem 1.3rem; font-size: 1.05rem; border-radius: 12px; }
+@media (max-width: 640px) { .snap-steps { grid-template-columns: 1fr; } }
+
+/* ---------- Simple mode (dashboard) ---------- */
+body.simple { font-size: 118%; }
+body.simple .adv { display: none !important; }
+body.simple button, body.simple .btn { padding: .85rem 1.25rem; font-size: 1.05rem; }
+body.simple .tabs button[data-tab="register"], body.simple .tabs button[data-tab="handovers"] { display: none; }
+body.simple .grid2 { grid-template-columns: 1fr; }
+#simpleBtn[aria-pressed="true"] { background: #fff; color: var(--date) !important; }
