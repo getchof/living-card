@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staff login · The Living Card</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌴</text></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/">The Living Card<small>Dhafra Connect</small></a></header>
+  <main class="wrap" style="max-width:420px">
+    <form class="card" id="f">
+      <h1>Staff login</h1>
+      <p class="small muted">For producers and Community Connectors.</p>
+      <label>Password</label>
+      <input type="password" name="password" required autofocus />
+      <p id="err" class="small" style="color:var(--bad)"></p>
+      <button>Log in</button>
+      <p class="small muted" id="dev"></p>
+    </form>
+  </main>
+  <script type="module">
+    import { api } from "/common.js";
+    const next = new URLSearchParams(location.search).get("next");
+    const go = () => (location.href = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
+    const me = await api("/api/me");
+    if (me.authed) go();
+    if (me.devPassword) document.getElementById("dev").textContent = 'Dev mode: the password is "dhafra-demo" until ADMIN_PASSWORD is set.';
+    document.getElementById("f").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/login", { body: { password: e.target.password.value } });
+        go();
+      } catch (err) {
+        document.getElementById("err").textContent = err.message;
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Living Card · AR</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌴</text></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+    #stage { position: fixed; inset: 0; }
+    .ar-top { position: fixed; top: 0; inset-inline: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; padding: .6rem .8rem; background: linear-gradient(#000a, #0000); color: #fff; }
+    .ar-top a, .ar-top button, .ar-top .btn.ghost { color: #fff; border-color: #fff; }
+    .ar-hint { position: fixed; top: 40%; inset-inline: 0; z-index: 4; text-align: center; color: #fff; text-shadow: 0 1px 4px #000; padding: 1rem; pointer-events: none; }
+    .ar-hint .frame { width: 70vw; max-width: 340px; aspect-ratio: 85.6/54; margin: 0 auto 1rem; border: 3px dashed #fffa; border-radius: 12px; }
+    .ar-panel { position: fixed; bottom: 0; inset-inline: 0; z-index: 5; background: #fffffff2; color: var(--ink); border-radius: 16px 16px 0 0; padding: .9rem 1rem 1.1rem; transform: translateY(110%); transition: transform .3s; }
+    .ar-panel.show { transform: none; }
+    .captions { position: fixed; bottom: 46%; inset-inline: 5%; z-index: 5; text-align: center; pointer-events: none; }
+    .captions span { background: #000c; color: #fff; padding: .2rem .5rem; border-radius: 6px; font-size: 1.05rem; line-height: 1.7; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+    .ar-error { position: fixed; inset: 0; z-index: 6; background: var(--sand); padding: 2rem 1.2rem; }
+  </style>
+</head>
+<body>
+  <div class="ar-top">
+    <a class="btn ghost small" id="back" href="#">←</a>
+    <span class="brand" id="title">The Living Card</span>
+    <button class="ghost small" id="langBtn"></button>
+  </div>
+  <div class="ar-hint" id="hint"><div class="frame"></div><div id="hintText"></div></div>
+  <div class="captions" id="captions"></div>
+  <div class="ar-panel" id="panel"></div>
+  <div id="stage"></div>
+  <script type="module" src="/ar.js"></script>
+</body>
+</html>
