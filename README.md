@@ -1,6 +1,6 @@
 # The Living Card · Dhafra Connect
 
-**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (password `dhafra-demo`)
+**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (password `our-dhafra`)
 
 A QR + AR + AI community commerce platform for Al Dhafra producers.
 
