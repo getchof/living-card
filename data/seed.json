@@ -4,7 +4,11 @@
       "id": "con_demo01",
       "name": "Sample Connector (demo)",
       "area": "Liwa",
-      "skills": ["video", "translation", "catalogue"],
+      "skills": [
+        "video",
+        "translation",
+        "catalogue"
+      ],
       "isSample": true
     }
   ],
@@ -13,8 +17,14 @@
       "id": "pro_demo01",
       "slug": "sample-date-farm",
       "isSample": true,
-      "name": { "en": "Sample Date Farm (demo)", "ar": "مزرعة تمور تجريبية (عرض)" },
-      "tagline": { "en": "Family-grown dates from the Liwa oasis", "ar": "تمور عائلية من واحة ليوا" },
+      "name": {
+        "en": "Sample Date Farm (demo)",
+        "ar": "مزرعة تمور تجريبية (عرض)"
+      },
+      "tagline": {
+        "en": "Family-grown dates from the Liwa oasis",
+        "ar": "تمور عائلية من واحة ليوا"
+      },
       "story": {
         "en": "This is sample producer data for the Living Card demo. Picture a family farm that has tended date palms for three generations, harvesting by hand each summer and sorting every batch themselves.",
         "ar": "هذه بيانات منتج تجريبية لعرض البطاقة الحية. تخيل مزرعة عائلية تعتني بالنخيل منذ ثلاثة أجيال، تحصد يدوياً كل صيف وتفرز كل دفعة بنفسها."
@@ -22,7 +32,7 @@
       "location": "Liwa, Al Dhafra",
       "whatsapp": "",
       "email": "",
-      "videoUrl": "",
+      "videoUrl": "/sample-media/sample-date-farm.mp4",
       "connectorId": "con_demo01",
       "approvedFacts": [
         "Storage: keep dates in an airtight container. At room temperature they stay good for about 1 month; in the fridge about 6 months; in the freezer up to 1 year.",
@@ -33,15 +43,26 @@
         "Reorders: after an inquiry the producer confirms price, quantity and delivery by WhatsApp or phone. Delivery within the UAE only for now.",
         "Date paste is made from 100% dates and works as a natural sweetener in baking and smoothies."
       ],
-      "createdAt": "2026-12-08T08:00:00.000Z"
+      "createdAt": "2026-12-08T08:00:00.000Z",
+      "subtitles": {
+        "en": "00:00.500 --> 00:04.800\nThis is a sample video for the Living Card demo.\n\n00:05.300 --> 00:10.800\nOur palms grow in the Liwa oasis, at the edge of the Empty Quarter.\n\n00:11.300 --> 00:16.800\nEvery summer we harvest the dates by hand, cluster by cluster.\n\n00:17.300 --> 00:22.800\nWe sort each batch ourselves. Nothing added, just dates.\n\n00:23.300 --> 00:29.800\nKeep your card. Scan it any time to ask us a question or order again.",
+        "ar": "00:00.500 --> 00:04.800\nهذا فيديو تجريبي لعرض البطاقة الحية.\n\n00:05.300 --> 00:10.800\nينمو نخيلنا في واحة ليوا، على أطراف الربع الخالي.\n\n00:11.300 --> 00:16.800\nكل صيف نحصد التمر يدوياً، عذقاً بعد عذق.\n\n00:17.300 --> 00:22.800\nنفرز كل دفعة بأنفسنا. لا شيء مضاف، تمر فقط.\n\n00:23.300 --> 00:29.800\nاحتفظ ببطاقتك. امسحها في أي وقت لتسألنا أو تطلب مجدداً."
+      },
+      "media": {}
     }
   ],
   "products": [
     {
       "id": "prd_demo01",
       "producerId": "pro_demo01",
-      "name": { "en": "Khalas dates – 1 kg box", "ar": "تمر خلاص – علبة ١ كغ" },
-      "description": { "en": "Soft, caramel-sweet premium dates.", "ar": "تمر طري بطعم الكراميل." },
+      "name": {
+        "en": "Khalas dates – 1 kg box",
+        "ar": "تمر خلاص – علبة ١ كغ"
+      },
+      "description": {
+        "en": "Soft, caramel-sweet premium dates.",
+        "ar": "تمر طري بطعم الكراميل."
+      },
       "price": 45,
       "currency": "AED",
       "availability": "in_stock"
@@ -49,8 +70,14 @@
     {
       "id": "prd_demo02",
       "producerId": "pro_demo01",
-      "name": { "en": "Fard dates – 1 kg box", "ar": "تمر فرض – علبة ١ كغ" },
-      "description": { "en": "Firmer, less sweet everyday dates.", "ar": "تمر متماسك وأقل حلاوة للاستخدام اليومي." },
+      "name": {
+        "en": "Fard dates – 1 kg box",
+        "ar": "تمر فرض – علبة ١ كغ"
+      },
+      "description": {
+        "en": "Firmer, less sweet everyday dates.",
+        "ar": "تمر متماسك وأقل حلاوة للاستخدام اليومي."
+      },
       "price": 30,
       "currency": "AED",
       "availability": "low"
@@ -58,8 +85,14 @@
     {
       "id": "prd_demo03",
       "producerId": "pro_demo01",
-      "name": { "en": "Date paste – 500 g jar", "ar": "معجون التمر – برطمان ٥٠٠ غ" },
-      "description": { "en": "100% dates, a natural sweetener for baking.", "ar": "١٠٠٪ تمر، محلٍّ طبيعي للخبز." },
+      "name": {
+        "en": "Date paste – 500 g jar",
+        "ar": "معجون التمر – برطمان ٥٠٠ غ"
+      },
+      "description": {
+        "en": "100% dates, a natural sweetener for baking.",
+        "ar": "١٠٠٪ تمر، محلٍّ طبيعي للخبز."
+      },
       "price": 25,
       "currency": "AED",
       "availability": "out"
