@@ -203,7 +203,12 @@ app.patch("/api/producers/:slug", requireAccess, h(async (req, res) => {
   if (!producer) return;
   const b = req.body || {};
   const patch = {};
-  for (const k of ["name", "tagline", "story"]) if (b[k] !== undefined) patch[k] = bilingual(b[k]);
+  for (const k of ["name", "tagline", "story", "visitInfo", "delivery", "season"]) if (b[k] !== undefined) patch[k] = bilingual(b[k]);
+  if (b.mapsUrl !== undefined) {
+    const u = String(b.mapsUrl).trim();
+    if (u && !/^https:\/\//.test(u)) return res.status(400).json({ error: "Map link must start with https://" });
+    patch.mapsUrl = u;
+  }
   for (const k of ["location", "email", "videoUrl", "connectorId"]) if (b[k] !== undefined) patch[k] = b[k];
   if (b.whatsapp !== undefined) patch.whatsapp = String(b.whatsapp).replace(/[^\d]/g, "");
   if (Array.isArray(b.approvedFacts)) patch.approvedFacts = b.approvedFacts.map(String).filter((s) => s.trim());

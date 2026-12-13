@@ -76,6 +76,14 @@ const loadImage = (src) =>
     img.src = src;
   });
 
+/** A thin strip of this producer's Sadu pattern, for the visitor page banner. */
+export function drawPatternStrip(canvas, slug, height = 150) {
+  canvas.width = CARD_W;
+  canvas.height = height;
+  pattern(canvas.getContext("2d"), 0, height, rng(slug));
+  return canvas;
+}
+
 /** Render the card front into `canvas`. `producer.media.artwork` is optional. */
 export async function drawCardFront(canvas, producer) {
   canvas.width = CARD_W;

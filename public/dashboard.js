@@ -519,6 +519,18 @@ async function producerTab() {
         <label>Meet-the-maker video URL (MP4 or YouTube)</label><input name="videoUrl" value="${esc(p.videoUrl)}" />
         <label>Story (EN)</label><textarea name="storyEn" rows="3">${esc(p.story.en)}</textarea>
         <label>Story (AR)</label><textarea name="storyAr" rows="3" dir="rtl">${esc(p.story.ar)}</textarea>
+        <h3 style="margin-top:1rem">Visitor info</h3>
+        <p class="small muted">Shown as quick-info tiles at the top of the visitor page. Leave blank to hide a tile.</p>
+        <div class="grid2">
+          <div><label>Location</label><input name="location" value="${esc(p.location ?? "")}" /></div>
+          <div><label>Google Maps link (optional)</label><input name="mapsUrl" placeholder="https://maps.app.goo.gl/…" value="${esc(p.mapsUrl ?? "")}" /></div>
+          <div><label>Farm visits (EN)</label><input name="visitEn" placeholder="e.g. Visits by appointment, Fri–Sat" value="${esc(p.visitInfo?.en ?? "")}" /></div>
+          <div><label>Farm visits (AR)</label><input name="visitAr" dir="rtl" value="${esc(p.visitInfo?.ar ?? "")}" /></div>
+          <div><label>Delivery & collection (EN)</label><input name="deliveryEn" placeholder="e.g. UAE delivery, or collect in Liwa" value="${esc(p.delivery?.en ?? "")}" /></div>
+          <div><label>Delivery & collection (AR)</label><input name="deliveryAr" dir="rtl" value="${esc(p.delivery?.ar ?? "")}" /></div>
+          <div><label>Season (EN)</label><input name="seasonEn" placeholder="e.g. Fresh harvest June–August" value="${esc(p.season?.en ?? "")}" /></div>
+          <div><label>Season (AR)</label><input name="seasonAr" dir="rtl" value="${esc(p.season?.ar ?? "")}" /></div>
+        </div>
         <label>Approved facts for the AI assistant (one per line)</label>
         <textarea name="facts" rows="7">${esc(p.approvedFacts.join("\n"))}</textarea>
         <p class="small muted">The assistant answers only from these lines and the product list. Anything else goes to the Connector inbox.</p>
@@ -693,6 +705,11 @@ async function producerTab() {
       body: {
         name: { en: f.nameEn.value, ar: f.nameAr.value },
         story: { en: f.storyEn.value, ar: f.storyAr.value },
+        location: f.location.value.trim(),
+        mapsUrl: f.mapsUrl.value.trim(),
+        visitInfo: { en: f.visitEn.value.trim(), ar: f.visitAr.value.trim() },
+        delivery: { en: f.deliveryEn.value.trim(), ar: f.deliveryAr.value.trim() },
+        season: { en: f.seasonEn.value.trim(), ar: f.seasonAr.value.trim() },
         whatsapp: f.whatsapp.value,
         podMaker: f.podMaker.checked,
         videoUrl: f.videoUrl.value.trim(),

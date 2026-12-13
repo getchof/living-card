@@ -1,4 +1,5 @@
 import { I18N, getLang, setLang, visitorId, api, esc, toast } from "/common.js";
+import { drawPatternStrip } from "/cardart.js";
 
 const slug = location.pathname.split("/").filter(Boolean).pop();
 const src = new URLSearchParams(location.search).get("src") || "link";
@@ -82,7 +83,7 @@ function render() {
           <strong>${esc(L(p.name))}</strong>
           <div class="small muted">${esc(L(p.description))}</div>
           <div class="row" style="justify-content:space-between;margin:.5rem 0">
-            <span class="price">${p.price} ${esc(p.currency)}</span>
+            <span class="price">${p.price} ${esc(p.currency)}${p.size ? ` <small>/ ${esc(p.size)}</small>` : ""}</span>
             <span class="pill ${p.availability}"><span aria-hidden="true">${{ in_stock: "✓", low: "!", out: "✕" }[p.availability] ?? ""}</span> ${esc(t(p.availability))}</span>
           </div>
           ${
@@ -101,6 +102,18 @@ function render() {
       )}">${esc(t("whatsapp"))}</a>`
     : "";
 
+  const mapHref =
+    producer.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(producer.location || "Al Dhafra")}`;
+  const info = [
+    ["📍", t("infoLocation"), `${esc(producer.location || "Al Dhafra")}<br><a href="${esc(mapHref)}" target="_blank" rel="noopener">${esc(t("directions"))} ↗</a>`],
+    L(producer.visitInfo) && ["🗓️", t("infoVisits"), esc(L(producer.visitInfo))],
+    L(producer.delivery) && ["🚚", t("infoDelivery"), esc(L(producer.delivery))],
+    L(producer.season) && ["🌴", t("infoSeason"), esc(L(producer.season))],
+  ]
+    .filter(Boolean)
+    .map(([icon, label, body]) => `<div class="info-tile"><span class="info-icon" aria-hidden="true">${icon}</span><div><b>${esc(label)}</b><div class="small">${body}</div></div></div>`)
+    .join("");
+
   document.getElementById("app").innerHTML = `
     ${producer.approved === false ? `<div class="welcome-back" style="background:#fff3cd;border-color:#f0d68a;color:#6b4e00">⏳ ${esc(t("notListed"))}</div>` : ""}
     ${producer.isSample ? `<p><span class="sample-badge">${esc(t("sampleNote"))}</span></p>` : ""}
@@ -113,13 +126,27 @@ function render() {
       <button class="ghost small" id="contrastBtn" aria-pressed="${a11y.contrast}">${esc(t("contrast"))}</button>
     </div>
 
-    <section class="hero">
-      <h1>${esc(L(producer.name))}</h1>
-      <p class="muted">${esc([L(producer.tagline), producer.location].filter(Boolean).join(" · "))}</p>
-      ${producer.podMaker ? `<p><span class="pod-badge">💜 ${esc(t("podBadge"))}</span></p>` : ""}
+    <section class="hero hero-card">
+      <div class="hero-banner">${producer.media?.artwork ? `<img src="${esc(producer.media.artwork)}" alt="">` : `<canvas id="heroArt" aria-hidden="true"></canvas>`}</div>
+      <div class="hero-body">
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <h1>${esc(L(producer.name))}</h1>
+          <span class="pill local-pill">🌴 ${esc(t("madeInDhafra"))}</span>
+        </div>
+        <p class="hero-tagline">${esc(L(producer.tagline))}</p>
+        ${producer.podMaker ? `<p><span class="pod-badge">💜 ${esc(t("podBadge"))}</span></p>` : ""}
+        <div class="info-grid">${info}</div>
+        <nav class="jump row" aria-label="${esc(L(producer.name))}">
+          <a href="#story">${esc(t("navStory"))}</a>
+          <a href="#products">${esc(t("navProducts"))}</a>
+          <a href="#chat">${esc(t("navAsk"))}</a>
+          <a href="#order">${esc(t("navOrder"))}</a>
+          <button type="button" class="ghost small" id="shareBtn">↗ ${esc(t("share"))}</button>
+        </nav>
+      </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="story">
       <h2>${esc(t("meetMaker"))}</h2>
       <div class="row" style="margin-bottom:.8rem">
         ${producer.media?.arMind ? `<a class="btn green" href="/ar/${slug}">${esc(t("viewAR"))}</a>` : ""}
@@ -131,7 +158,7 @@ function render() {
       ${producer.connector ? `<p class="small muted">${esc(t("supportedBy"))}: ${esc(producer.connector.name)}</p>` : ""}
     </section>
 
-    <section class="card">
+    <section class="card" id="products">
       <h2>${esc(t("products"))}</h2>
       ${products ? `<div class="prod-grid">${products}</div>` : "<p class='muted'>—</p>"}
     </section>
@@ -184,7 +211,15 @@ function render() {
         <p><button>${esc(t("notifySubmit"))}</button></p>
       </form>
     </section>
+
+    <div class="action-bar" role="navigation" aria-label="${esc(t("contactProducer"))}">
+      <a class="btn" href="#order">${esc(t("orderAgain"))}</a>
+      ${producer.whatsapp ? `<a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(`${L(producer.name)} – The Living Card`)}">WhatsApp</a>` : ""}
+      <a class="btn ghost" href="#chat">${esc(t("arAsk"))}</a>
+    </div>
   `;
+  const heroArt = document.getElementById("heroArt");
+  if (heroArt) drawPatternStrip(heroArt, producer.slug);
   renderLog();
   wire();
 }
@@ -250,6 +285,14 @@ function wire() {
     a11y.contrast = !a11y.contrast;
     applyA11y();
     e.target.setAttribute("aria-pressed", String(a11y.contrast));
+  };
+  document.getElementById("shareBtn").onclick = async () => {
+    const url = `${location.origin}/p/${slug}?src=share`;
+    try {
+      if (navigator.share) return await navigator.share({ title: L(producer.name), text: t("shareText"), url });
+      await navigator.clipboard.writeText(url);
+      toast(t("linkCopied"));
+    } catch {}
   };
   const signBtn = document.getElementById("signBtn");
   if (signBtn) signBtn.onclick = () => { useSign = !useSign; render(); };
