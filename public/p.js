@@ -9,6 +9,7 @@ let visit = null;
 let account = null; // signed-in visitor (optional)
 let recommended = new Set();
 const chat = []; // {role, content, mode?, needs_human?}
+let sent = null; // last confirmation shown in place of a form: { kind: "order" | "notify", contact }
 
 const t = (k) => I18N[lang][k] ?? I18N.en[k] ?? k;
 const L = (obj) => obj?.[lang] || obj?.en || "";
@@ -69,6 +70,7 @@ function render() {
   setLang(lang);
   document.title = `${L(producer.name)} · The Living Card`;
   document.querySelector("[data-t=platform]").textContent = t("platform");
+  document.getElementById("homeLink").title = t("backHome");
   document.getElementById("langBtn").textContent = t("lang");
   document.getElementById("acctLink").textContent = account ? `👤 @${account.username}` : `👤 ${t("signIn")}`;
   document.getElementById("acctLink").href = account ? "/account" : `/account?next=${encodeURIComponent(location.pathname)}`;
@@ -136,15 +138,16 @@ function render() {
         <p class="hero-tagline">${esc(L(producer.tagline))}</p>
         ${producer.podMaker ? `<p><span class="pod-badge">💜 ${esc(t("podBadge"))}</span></p>` : ""}
         <div class="info-grid">${info}</div>
-        <nav class="jump row" aria-label="${esc(L(producer.name))}">
-          <a href="#story">${esc(t("navStory"))}</a>
-          <a href="#products">${esc(t("navProducts"))}</a>
-          <a href="#chat">${esc(t("navAsk"))}</a>
-          <a href="#order">${esc(t("navOrder"))}</a>
-          <button type="button" class="ghost small" id="shareBtn">↗ ${esc(t("share"))}</button>
-        </nav>
       </div>
     </section>
+
+    <nav class="jump subnav row" aria-label="${esc(L(producer.name))}">
+      <a href="#story">${esc(t("navStory"))}</a>
+      <a href="#products">${esc(t("navProducts"))}</a>
+      <a href="#chat">${esc(t("navAsk"))}</a>
+      <a href="#order">${esc(t("navOrder"))}</a>
+      <button type="button" class="ghost small" id="shareBtn">↗ ${esc(t("share"))}</button>
+    </nav>
 
     <section class="card" id="story">
       <h2>${esc(t("meetMaker"))}</h2>
@@ -176,7 +179,8 @@ function render() {
 
     <section class="card" id="order">
       <h2>${esc(t("orderTitle"))}</h2>
-      <form id="orderForm">
+      ${sent?.kind === "order" ? sentPanel(sent, wa) : ""}
+      <form id="orderForm" class="${sent?.kind === "order" ? "hidden" : ""}">
         <div class="grid2">
           <div>
             <label>${esc(t("product"))}</label>
@@ -198,8 +202,8 @@ function render() {
 
     <section class="card notify-card" id="notify">
       <h2>${esc(t("notifyTitle"))}</h2>
-      <p class="muted">${esc(t("notifyLead"))}</p>
-      <form id="notifyForm">
+      ${sent?.kind === "notify" ? sentPanel(sent) : `<p class="muted">${esc(t("notifyLead"))}</p>`}
+      <form id="notifyForm" class="${sent?.kind === "notify" ? "hidden" : ""}">
         <div class="grid2">
           <div><label>${esc(t("product"))}</label>
             <select name="productId"><option value="">${esc(t("notifyAny"))}</option>
@@ -222,6 +226,32 @@ function render() {
   if (heroArt) drawPatternStrip(heroArt, producer.slug);
   renderLog();
   wire();
+}
+
+// Shown in place of the order / notify form after sending, with clear ways to carry on.
+function sentPanel(s, wa = "") {
+  const fill = (k) => t(k).replace("{name}", L(producer.name)).replace("{contact}", s.contact);
+  const isOrder = s.kind === "order";
+  return `<div class="sent-panel" role="status" tabindex="-1" id="sentPanel">
+      <div class="sent-check" aria-hidden="true">✓</div>
+      <h3>${esc(fill(isOrder ? "sentTitle" : "notifySentTitle"))}</h3>
+      <p>${esc(fill(isOrder ? "sentNext" : "notifySentNext"))}</p>
+      ${isOrder && wa ? `<p class="small muted">${esc(t("sentWhatsapp"))}</p>` : ""}
+      <div class="row">
+        <a class="btn" href="#products" data-reset>${esc(t("backToProducts"))}</a>
+        ${isOrder && wa ? wa : ""}
+        ${account ? `<a class="btn ghost" href="/account">${esc(t("trackOrders"))}</a>` : `<a class="btn ghost" href="/account?next=${encodeURIComponent(location.pathname)}">${esc(t("signInToTrack"))}</a>`}
+        <button type="button" class="ghost" data-reset>${esc(t("sendAnother"))}</button>
+      </div>
+    </div>`;
+}
+
+function showSent(kind, contact) {
+  sent = { kind, contact };
+  render();
+  const panel = document.getElementById("sentPanel");
+  panel?.scrollIntoView({ behavior: "smooth", block: "center" });
+  panel?.focus({ preventScroll: true });
 }
 
 function renderLog() {
@@ -294,6 +324,15 @@ function wire() {
       toast(t("linkCopied"));
     } catch {}
   };
+  // Leaving a confirmation: show the form again (and follow the link, if any).
+  document.querySelectorAll("[data-reset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const back = b.getAttribute("href");
+      sent = null;
+      render();
+      if (back) document.querySelector(back)?.scrollIntoView({ behavior: "smooth" });
+    });
+  });
   const signBtn = document.getElementById("signBtn");
   if (signBtn) signBtn.onclick = () => { useSign = !useSign; render(); };
 
@@ -313,8 +352,7 @@ function wire() {
       await api("/api/subscriptions", {
         body: { slug, productId: f.productId.value, contact: f.contact.value, consent: f.consent.checked, lang },
       });
-      f.reset();
-      toast(t("notifyDone"));
+      showSent("notify", f.contact.value);
     } catch (err) {
       toast(err.message);
     }
@@ -364,8 +402,7 @@ function wire() {
           message: f.message.value,
         },
       });
-      f.reset();
-      toast(t("orderDone"));
+      showSent("order", f.contact.value);
     } catch (err) {
       toast(err.message);
     }

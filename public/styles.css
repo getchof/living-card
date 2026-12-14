@@ -284,11 +284,19 @@ body.producer-login .tabs button[data-tab="register"] { display: none; }
 .info-tile { display: flex; gap: .55rem; align-items: flex-start; background: var(--sand); border-radius: 10px; padding: .6rem .7rem; }
 .info-tile b { font-size: .9rem; }
 .info-icon { font-size: 1.3rem; line-height: 1.2; }
-.jump { gap: .4rem; border-top: 1px solid var(--line); padding-top: .8rem; }
+.jump { gap: .4rem; }
+/* Section links stay at the top while scrolling, so every part of the page is one tap away. */
+.subnav { position: sticky; top: 0; z-index: 7; background: #f6efe4f2; backdrop-filter: blur(6px); padding: .55rem .2rem; margin: -.4rem 0 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.subnav::-webkit-scrollbar { display: none; }
+.subnav a { white-space: nowrap; background: #fff; border: 1px solid var(--line); }
+.subnav button { white-space: nowrap; }
+.sent-panel { background: #e6f0e8; border: 1px solid #b9d3bf; border-radius: var(--radius); padding: 1rem 1.1rem; text-align: start; outline: none; }
+.sent-check { width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--palm); color: #fff; display: grid; place-items: center; font-size: 1.3rem; font-weight: 700; margin-bottom: .5rem; }
+.sent-panel h3 { color: var(--palm); }
 .jump a { color: var(--date); font-weight: 600; text-decoration: none; padding: .3rem .6rem; border-radius: 999px; background: var(--sand); font-size: .9rem; }
 .jump button { margin-inline-start: auto; }
 .price small { font-weight: 400; color: var(--muted); }
-#story, #products, #chat, #order, #notify { scroll-margin-top: 1rem; }
+#story, #products, #chat, #order, #notify { scroll-margin-top: 3.6rem; }
 .action-bar { position: fixed; bottom: 0; inset-inline: 0; z-index: 8; display: flex; gap: .5rem; justify-content: center; padding: .6rem .8rem calc(.6rem + env(safe-area-inset-bottom)); background: #fffffff2; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(43, 26, 16, .08); }
 .action-bar .btn { flex: 1; max-width: 220px; text-align: center; }
 body:has(.action-bar) { padding-bottom: 4.5rem; }
