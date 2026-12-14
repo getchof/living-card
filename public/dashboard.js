@@ -209,7 +209,9 @@ async function inquiries() {
           <td>${esc(nameOf(r.producerId))}</td>
           <td>${r.type}</td>
           <td>${esc(r.productName ?? "—")} × ${r.quantity}</td>
-          <td>${esc(r.customerName)}<div class="small">${esc(r.contact)}</div></td>
+          <td>${esc(r.customerName)}<div class="small">${esc(r.contact)}</div>
+            ${isPhone(r.contact) ? `<a class="btn small green" style="margin-top:.3rem" target="_blank" rel="noopener" data-reply="${r.id}" data-status="${r.status}"
+              href="https://wa.me/${waNumber(r.contact)}?text=${encodeURIComponent(replyText(r))}">Reply on WhatsApp ↗</a>` : ""}</td>
           <td class="small">${esc(r.message)}</td>
           <td>${r.src}</td>
           <td><select data-inq="${r.id}" style="width:auto">
@@ -220,6 +222,14 @@ async function inquiries() {
         }
       </table>
     </div>`;
+  // One tap to answer on WhatsApp; a new inquiry then counts as contacted.
+  document.querySelectorAll("[data-reply]").forEach((a) =>
+    a.addEventListener("click", async () => {
+      if (a.dataset.status !== "new") return;
+      await api(`/api/inquiries/${a.dataset.reply}`, { method: "PATCH", body: { status: "contacted" } });
+      setTimeout(inquiries, 500);
+    }),
+  );
   document.querySelectorAll("[data-inq]").forEach((s) => {
     s.onchange = async () => {
       await api(`/api/inquiries/${s.dataset.inq}`, { method: "PATCH", body: { status: s.value } });
@@ -429,9 +439,57 @@ let snapCats = {};
 
 // ---------- Waiting list ("Notify me at harvest") ----------
 const isPhone = (c) => /^\+?[\d\s()-]{7,}$/.test(c);
+// wa.me needs the international number: 050 123 4567 → 971501234567, 00971… → 971…
+function waNumber(c) {
+  let d = String(c).replace(/[^\d]/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  else if (/^05\d{8}$/.test(d)) d = `971${d.slice(1)}`;
+  return d;
+}
+// Ready-written reply to an order, in the visitor's language.
+function replyText(r) {
+  const p = producers.find((x) => x.id === r.producerId);
+  const product = p?.products.find((x) => x.id === r.productId);
+  const name = r.customerName ? ` ${r.customerName}` : "";
+  if (r.lang === "ar") {
+    const what = product ? `${r.quantity} × ${product.name.ar || product.name.en}` : "طلبك";
+    return `مرحباً${name}! معك ${p?.name.ar || p?.name.en || ""}. شكراً على طلبك (${what}). لنؤكد السعر والتوصيل هنا.`;
+  }
+  const what = product ? `${r.quantity} × ${product.name.en}` : "your inquiry";
+  return `Hello${name}! This is ${p?.name.en ?? ""}. Thank you for your order (${what}). Let's confirm the price and delivery here.`;
+}
+// Demand per product from the waiting list: people waiting and units reserved.
+function demandSummary(p, rows) {
+  const byProduct = new Map();
+  for (const s of rows.filter((x) => x.status === "waiting")) {
+    const d = byProduct.get(s.productId ?? "") ?? { people: 0, units: 0 };
+    d.people += 1;
+    d.units += s.quantity ?? 0;
+    byProduct.set(s.productId ?? "", d);
+  }
+  if (!byProduct.size) return "";
+  const tiles = [...byProduct.entries()]
+    .sort((a, b) => b[1].units - a[1].units || b[1].people - a[1].people)
+    .map(([id, d]) => {
+      const prod = id ? p.products.find((x) => x.id === id) : null;
+      const label = id ? prod?.name.en ?? "Product" : "Any product";
+      const ppl = `${d.people} ${d.people === 1 ? "person" : "people"}`;
+      return `<div class="kpi"><span>${esc(label)}</span><b>${d.units || d.people}</b>
+        <small>${d.units ? `reserved${prod?.size ? ` (× ${esc(prod.size)})` : ""} by ${ppl}` : `${ppl} waiting`}</small></div>`;
+    })
+    .join("");
+  return `<h3 style="margin:.8rem 0 .2rem">📊 Demand for the next harvest</h3>
+    <p class="small muted" style="margin:0">Plan what to pick, pack or make: visitors have already asked for this.</p>
+    <div class="kpis" style="margin:.6rem 0 1rem">${tiles}</div>`;
+}
 function notifyText(s, p) {
   const url = `${location.origin}/p/${p.slug}`;
-  const product = s.productName || (s.lang === "ar" ? "منتجاتنا" : "our products");
+  const prod = p.products.find((x) => x.id === s.productId);
+  const product = (s.lang === "ar" ? prod?.name.ar : prod?.name.en) || s.productName || (s.lang === "ar" ? "منتجاتنا" : "our products");
+  if (s.quantity)
+    return s.lang === "ar"
+      ? `مرحباً! معك ${p.name.ar || p.name.en}. حجزت ${s.quantity} × ${product} من الحصاد الجديد، وهو جاهز الآن. رد على هذه الرسالة لتأكيد الطلب والتوصيل: ${url}`
+      : `Hello! This is ${p.name.en}. You reserved ${s.quantity} × ${product} from the new harvest, and it's ready now. Reply to confirm your order and delivery: ${url}`;
   return s.lang === "ar"
     ? `مرحباً! معك ${p.name.ar || p.name.en}. ${product} متوفر الآن من الحصاد الجديد. يمكنك الطلب بالرد على هذه الرسالة أو من هنا: ${url}`
     : `Hello! This is ${p.name.en}. ${product} is available again from the new harvest. Reply to order, or visit: ${url}`;
@@ -452,17 +510,18 @@ async function waitingTab() {
       return `
       <div class="card">
         <div class="row"><h3 class="grow" style="margin:0">${esc(p.name.en)}</h3><span class="small muted">${rows.filter((s) => s.status === "waiting").length} waiting</span></div>
+        ${demandSummary(p, rows)}
         ${backInStock.length ? `<div class="welcome-back" style="margin:.6rem 0">✅ Back in stock: ${backInStock.map((x) => esc(x.name.en)).join(", ")}. Time to tell the people waiting!</div>` : ""}
         <table>
           <tr><th>Contact</th><th>Wants</th><th>Language</th><th>Since</th><th>Status</th><th></th></tr>
           ${rows.map((s) => {
             const text = encodeURIComponent(notifyText(s, p));
             const link = isPhone(s.contact)
-              ? `https://wa.me/${s.contact.replace(/[^\d]/g, "")}?text=${text}`
+              ? `https://wa.me/${waNumber(s.contact)}?text=${text}`
               : `mailto:${encodeURIComponent(s.contact)}?subject=${encodeURIComponent(p.name.en)}&body=${text}`;
             return `<tr>
               <td>${esc(s.contact)}</td>
-              <td>${esc(s.productName ?? "Any product")}</td>
+              <td>${esc(s.productName ?? "Any product")}${s.quantity ? ` <b>× ${s.quantity}</b>` : ""}</td>
               <td>${s.lang === "ar" ? "العربية" : "English"}</td>
               <td class="small">${when(s.createdAt)}</td>
               <td><span class="pill ${s.status === "waiting" ? "open" : "contacted"}">${s.status}</span></td>

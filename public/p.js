@@ -209,6 +209,8 @@ function render() {
             <select name="productId"><option value="">${esc(t("notifyAny"))}</option>
               ${producer.products.map((p) => `<option value="${p.id}">${esc(L(p.name))}${p.availability === "out" ? ` (${esc(t("out"))})` : ""}</option>`).join("")}
             </select></div>
+          <div><label>${esc(t("reserveQty"))}</label>
+            <select name="quantity">${[0, 1, 2, 3, 4, 5, 10].map((n) => `<option value="${n}">${n ? n : esc(t("reserveNone"))}</option>`).join("")}</select></div>
           <div><label>${esc(t("contact"))}</label><input name="contact" required autocomplete="tel" value="${esc(account?.lastContact ?? "")}" /></div>
         </div>
         <label class="row consent"><input type="checkbox" name="consent" required style="width:auto" /> ${esc(t("notifyConsent"))}</label>
@@ -230,11 +232,13 @@ function render() {
 
 // Shown in place of the order / notify form after sending, with clear ways to carry on.
 function sentPanel(s, wa = "") {
-  const fill = (k) => t(k).replace("{name}", L(producer.name)).replace("{contact}", s.contact);
+  const fill = (k) =>
+    t(k).replace("{name}", L(producer.name)).replace("{contact}", s.contact).replace("{qty}", s.qty).replace("{product}", s.product || t("notifyAny"));
   const isOrder = s.kind === "order";
+  const title = isOrder ? "sentTitle" : s.qty ? "reserveSentTitle" : "notifySentTitle";
   return `<div class="sent-panel" role="status" tabindex="-1" id="sentPanel">
       <div class="sent-check" aria-hidden="true">✓</div>
-      <h3>${esc(fill(isOrder ? "sentTitle" : "notifySentTitle"))}</h3>
+      <h3>${esc(fill(title))}</h3>
       <p>${esc(fill(isOrder ? "sentNext" : "notifySentNext"))}</p>
       ${isOrder && wa ? `<p class="small muted">${esc(t("sentWhatsapp"))}</p>` : ""}
       <div class="row">
@@ -246,8 +250,8 @@ function sentPanel(s, wa = "") {
     </div>`;
 }
 
-function showSent(kind, contact) {
-  sent = { kind, contact };
+function showSent(kind, contact, extra = {}) {
+  sent = { kind, contact, ...extra };
   render();
   const panel = document.getElementById("sentPanel");
   panel?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -350,9 +354,10 @@ function wire() {
     const f = e.target;
     try {
       await api("/api/subscriptions", {
-        body: { slug, productId: f.productId.value, contact: f.contact.value, consent: f.consent.checked, lang },
+        body: { slug, productId: f.productId.value, quantity: f.quantity.value, contact: f.contact.value, consent: f.consent.checked, lang },
       });
-      showSent("notify", f.contact.value);
+      const prod = producer.products.find((p) => p.id === f.productId.value);
+      showSent("notify", f.contact.value, { qty: Number(f.quantity.value), product: prod ? L(prod.name) : "" });
     } catch (err) {
       toast(err.message);
     }
@@ -400,6 +405,7 @@ function wire() {
           customerName: f.customerName.value,
           contact: f.contact.value,
           message: f.message.value,
+          lang,
         },
       });
       showSent("order", f.contact.value);

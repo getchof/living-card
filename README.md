@@ -1,6 +1,6 @@
 # The Living Card · Dhafra Connect
 
-**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (password `[shared privately with the judges]`)
+**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (staff password shared with the judges privately)
 
 A QR + AR + AI community commerce platform for Al Dhafra producers.
 
@@ -63,7 +63,8 @@ The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is
 - **Simple mode** in the dashboard: big buttons, advanced panels hidden, opens on Speak & Snap.
 - **Accessible visitor page:** read aloud (Arabic/English), larger text, high contrast, and an optional sign-language version of the maker video.
 - **"Made by a Person of Determination" badge:** shown only when the producer opts in.
-- **Notify me at harvest:** visitors leave a phone or email (with consent) to hear about new stock, or about a specific out-of-stock product. Staff see a waiting list with ready-written WhatsApp/email messages in each visitor's language.
+- **Reserve from the next harvest:** visitors leave a phone or email (with consent) and, optionally, how many they'd like from the next harvest or restock. No payment is taken. Producers see a demand summary ("4 reserved by 2 people") and a waiting list with ready-written WhatsApp/email messages in each visitor's language.
+- **Reply on WhatsApp:** each order in the dashboard has a one-tap WhatsApp reply, pre-written in the visitor's language.
 - **Private price guide:** each product is compared per kg (or per item) with other producers' prices in the same category. It's shown only when at least 2 others sell that category.
 
 ## What has been tested

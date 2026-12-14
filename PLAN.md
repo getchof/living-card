@@ -1,6 +1,6 @@
 # The Living Card: plan (Tatweer Hackathon, Check-in 2)
 
-**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (password `[shared privately with the judges]`)
+**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (staff password shared with the judges privately)
 
 ## What we are building
 
@@ -16,7 +16,7 @@ When a visitor buys from a local producer, they get a printed card with a QR cod
 
 - **Local producers in Al Dhafra** (dates, honey, crafts, food). They get a digital presence and repeat customers without needing technical skills.
 - **Festival visitors and tourists.** They can learn the story behind what they bought, ask questions, and reorder after they go home.
-- **Young people from Al Dhafra, as Community Connectors.** They register producers, record their videos, translate product information, and answer the questions the AI can't. This creates paid digital work for young people in the region.
+- **Young people from Al Dhafra, as Community Connectors.** They register producers, record their videos, translate product information, and answer the questions the AI can't. This would create paid digital work for young people in the region.
 
 ## Key decisions
 

@@ -2,13 +2,15 @@
 
 **Every product has a story. Every story creates a connection. Every connection creates an opportunity.**
 
+A woven-pattern card that brings the maker to life, and helps Al Dhafra producers price, sell and be heard without typing.
+
 | | |
 |---|---|
 | **Live demo** | https://living-card-sable.vercel.app |
 | **Try it as a visitor** | https://living-card-sable.vercel.app/p/sample-date-farm |
 | **Sign up as a visitor** | https://living-card-sable.vercel.app/account?mode=signup (or demo account `judge` / `dhafra2026`) |
 | **Sign up as a producer** | https://living-card-sable.vercel.app/account?mode=signup&role=producer → your own producer dashboard |
-| **Staff / Connector dashboard** | https://living-card-sable.vercel.app/dashboard (staff password: `[shared privately with the judges]`) |
+| **Staff / Connector dashboard** | https://living-card-sable.vercel.app/dashboard (staff password: given in our submission form) |
 | **GitHub repository** | https://github.com/getchof/living-card |
 | **Team** | _[team name and members]_ |
 | **Track** | _[track]_ |
@@ -25,18 +27,23 @@ Al Dhafra's producers (date farmers, honey makers, Sadu weavers) meet thousands 
 2. **Bring the card to life with AR (front of the card):** point the camera at the card's Sadu-pattern artwork, and the producer's meet-the-maker video plays on the card, with Arabic and English captions. If the card leaves the camera, the video keeps playing in a small window.
 3. **Ask and order again with AI:** an assistant answers questions about storage, use and products, using only information the producer has approved. Anything it doesn't know goes to a real person.
 
-**Dhafra Connect** is the platform behind the cards. It brings in **young people from Al Dhafra as Community Connectors**. They register producers, record their videos, translate listings, and answer the questions the AI can't. That creates paid digital work for local youth.
+**Dhafra Connect** is the platform behind the cards. It brings in **young people from Al Dhafra as Community Connectors**. They register producers, record their videos, translate listings, and answer the questions the AI can't. This is designed to create paid digital work for local youth. The Connector role is built into the dashboard; recruiting the first Connectors is our next step.
+
+## Not only for dates
+
+The live site has a sample date farm and a sample **Sadu weaver** (https://living-card-sable.vercel.app/p/sample-sadu-weaver). The same card, page, assistant and harvest reservations work for crafts, honey or food.
 
 ## Built for inclusion
 
 - **Speak & Snap:** a producer takes a photo and *describes the product by voice* in Arabic or English. AI writes a complete bilingual listing with name, description, category, size, a customer fact, and a fair price suggestion. A person checks it before publishing. Anyone who can talk about their product can sell it, without typing.
-- **Simple mode:** big buttons, one task per screen, for producers who are less comfortable with technology.
+- **Simple mode:** bigger text and buttons, fewer options, and it opens straight on Speak & Snap, for producers who are less comfortable with technology.
 - **"Made by a Person of Determination" badge:** shown only if the producer chooses it.
 - **An accessible visitor page:** read aloud in Arabic or English, larger text, high contrast, and an optional sign-language version of the maker video.
 
 ## Keeping the relationship alive
 
-- **Notify me at harvest:** visitors leave a phone number or email, with consent, to hear when new stock or the next season's harvest is ready. Producers see a waiting list with ready-written WhatsApp or email messages in each visitor's language. This turns a seasonal festival sale into a year-round relationship.
+- **Reserve from the next harvest:** visitors leave a phone number or email, with consent, and optionally how many they'd like from the next harvest or restock. No payment is taken. The producer sees a **demand summary** before harvesting or weaving (for example "6 jars of date paste reserved by 3 people"), plus a waiting list with ready-written WhatsApp or email messages in each visitor's language. It is designed to turn a seasonal festival sale into a year-round relationship.
+- **Reply on WhatsApp:** every order on the dashboard has a one-tap WhatsApp reply, already written in the visitor's language.
 - **Returning-visitor tracking:** the dashboard shows scans by source (festival card, packaging, direct link, AR) and how many visitors come back.
 - **A private price guide for producers:** each product is compared, per kg or per item, with the same category from other Dhafra Connect producers. It helps new producers price fairly. Visitors never see it, and it only appears when at least two other producers sell that category, so no single competitor's price is exposed.
 
@@ -44,7 +51,7 @@ Al Dhafra's producers (date farmers, honey makers, Sadu weavers) meet thousands 
 
 - **As a visitor:** sign up with only a username and password (no email). Every card you scan is saved to **My Living Cards**, and **My account** shows your orders with their status ("Sent to producer" → "Producer contacted you" → "Completed") and your harvest waiting list.
 - **As a producer:** sign up with your farm or shop name, and you land in your own dashboard. It shows only your products, orders, waiting list and stats. Add a product with Speak & Snap, then open your visitor page. New producers appear on the public homepage straight away.
-- **Staff / Community Connectors** use the shared staff password. They see all producers and can hide one from the public list if needed (moderation).
+- **Staff / Community Connectors** use the staff password (given in our submission form). They see all producers and can hide one from the public list if needed (moderation).
 
 Passwords are stored hashed (scrypt with salt). A producer account can never see or change another producer's data; we checked this with 30 automated access tests.
 

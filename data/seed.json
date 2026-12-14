@@ -158,6 +158,54 @@
       },
       "media": {},
       "createdAt": "2026-12-10T08:00:00.000Z"
+    },
+    {
+      "id": "pro_demo05",
+      "slug": "sample-sadu-weaver",
+      "isSample": true,
+      "name": {
+        "en": "Sample Sadu Weaver (demo)",
+        "ar": "نسّاجة سدو تجريبية (عرض)"
+      },
+      "tagline": {
+        "en": "Hand-woven Al Sadu from Al Dhafra",
+        "ar": "سدو منسوج يدوياً من الظفرة"
+      },
+      "story": {
+        "en": "This is sample producer data for the Living Card demo. Picture a grandmother in Ghayathi who learned Al Sadu from her mother: she spins the wool, dyes it and weaves every piece on a ground loom, one band of pattern at a time.",
+        "ar": "هذه بيانات منتج تجريبية لعرض البطاقة الحية. تخيّل جدة في غياثي تعلّمت السدو من والدتها: تغزل الصوف وتصبغه وتنسج كل قطعة على النول الأرضي، شريطاً بعد شريط."
+      },
+      "location": "Ghayathi, Al Dhafra",
+      "whatsapp": "",
+      "email": "",
+      "videoUrl": "",
+      "connectorId": "con_demo01",
+      "visitInfo": {
+        "en": "Demo: weaving demonstrations at the festival craft tent",
+        "ar": "عرض: عروض نسيج حية في خيمة الحرف بالمهرجان"
+      },
+      "delivery": {
+        "en": "Demo: delivery anywhere in the UAE; custom pieces by order",
+        "ar": "عرض: توصيل داخل الإمارات، وقطع حسب الطلب"
+      },
+      "season": {
+        "en": "Woven all year; custom pieces take about 3–6 weeks (demo)",
+        "ar": "تُنسج طوال العام؛ القطع الخاصة تحتاج ٣–٦ أسابيع تقريباً (عرض)"
+      },
+      "approvedFacts": [
+        "Al Sadu is the traditional Bedouin weaving of the UAE. UNESCO inscribed it in 2011 on its list of intangible cultural heritage in need of urgent safeguarding.",
+        "Each piece is woven by hand on a ground loom from spun wool (sheep, goat or camel hair). Patterns are woven in, not printed.",
+        "Care: shake out dust, spot-clean with a damp cloth, or hand-wash in cold water with mild soap. Dry flat in the shade. Do not tumble-dry or bleach.",
+        "Because the work is hand-made, small differences in colour and pattern are normal and make each piece unique.",
+        "Custom orders (colours, size, a name woven in) are possible; the weaver confirms the price and time by WhatsApp or phone. Demo: about 3–6 weeks.",
+        "Reorders: after an inquiry the producer confirms price, quantity and delivery by WhatsApp or phone. Delivery within the UAE only for now."
+      ],
+      "subtitles": {
+        "en": "",
+        "ar": ""
+      },
+      "media": {},
+      "createdAt": "2026-12-14T08:00:00.000Z"
     }
   ],
   "products": [
@@ -358,6 +406,60 @@
       "category": "dates-fard",
       "size": "1 kg",
       "image": "/sample-media/fard-dates.svg"
+    },
+    {
+      "id": "prd_demo20",
+      "producerId": "pro_demo05",
+      "name": {
+        "en": "Sadu cushion cover – 45 × 45 cm",
+        "ar": "غطاء وسادة سدو – ٤٥ × ٤٥ سم"
+      },
+      "description": {
+        "en": "Hand-woven wool front with traditional bands.",
+        "ar": "واجهة صوف منسوجة يدوياً بنقوش تقليدية."
+      },
+      "price": 180,
+      "currency": "AED",
+      "availability": "in_stock",
+      "image": "/sample-media/sadu-cushion.svg",
+      "category": "crafts-sadu",
+      "size": "1 piece"
+    },
+    {
+      "id": "prd_demo21",
+      "producerId": "pro_demo05",
+      "name": {
+        "en": "Sadu shoulder bag",
+        "ar": "حقيبة كتف سدو"
+      },
+      "description": {
+        "en": "Small woven bag with tassels; every pattern is unique.",
+        "ar": "حقيبة منسوجة صغيرة بشراشيب؛ كل نقشة فريدة."
+      },
+      "price": 250,
+      "currency": "AED",
+      "availability": "low",
+      "image": "/sample-media/sadu-bag.svg",
+      "category": "crafts-sadu",
+      "size": "1 piece"
+    },
+    {
+      "id": "prd_demo22",
+      "producerId": "pro_demo05",
+      "name": {
+        "en": "Sadu wall hanging – 1 m",
+        "ar": "معلّقة جدارية سدو – ١ م"
+      },
+      "description": {
+        "en": "A long woven strip to hang at home or in the majlis.",
+        "ar": "شريط منسوج طويل يُعلّق في البيت أو المجلس."
+      },
+      "price": 450,
+      "currency": "AED",
+      "availability": "out",
+      "image": "/sample-media/sadu-wall-hanging.svg",
+      "category": "crafts-sadu",
+      "size": "1 piece"
     }
   ],
   "inquiries": [],

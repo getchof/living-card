@@ -32,6 +32,14 @@ const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(
 const bilingual = (v, fallback = "") =>
   typeof v === "string" ? { en: v, ar: v } : { en: v?.en ?? fallback, ar: v?.ar || v?.en || fallback };
 
+// International digits for wa.me links: 050 123 4567 → 971501234567, 00971… → 971…
+function waDigits(v) {
+  let d = String(v || "").replace(/[^\d]/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  else if (/^05\d{8}$/.test(d)) d = `971${d.slice(1)}`;
+  return d;
+}
+
 const productsOf = (producerId) => db.filter("products", (p) => p.producerId === producerId);
 const bySlug = (slug) => db.find("producers", (p) => p.slug === slug);
 
@@ -186,7 +194,7 @@ app.post("/api/producers", requireStaff, h(async (req, res) => {
     tagline: bilingual(b.tagline),
     story: bilingual(b.story),
     location: b.location || "Al Dhafra",
-    whatsapp: String(b.whatsapp || "").replace(/[^\d]/g, ""),
+    whatsapp: waDigits(b.whatsapp),
     email: b.email || "",
     videoUrl: b.videoUrl || "",
     connectorId: b.connectorId || null,
@@ -210,7 +218,7 @@ app.patch("/api/producers/:slug", requireAccess, h(async (req, res) => {
     patch.mapsUrl = u;
   }
   for (const k of ["location", "email", "videoUrl", "connectorId"]) if (b[k] !== undefined) patch[k] = b[k];
-  if (b.whatsapp !== undefined) patch.whatsapp = String(b.whatsapp).replace(/[^\d]/g, "");
+  if (b.whatsapp !== undefined) patch.whatsapp = waDigits(b.whatsapp);
   if (Array.isArray(b.approvedFacts)) patch.approvedFacts = b.approvedFacts.map(String).filter((s) => s.trim());
   if (b.subtitles) patch.subtitles = { en: String(b.subtitles.en ?? ""), ar: String(b.subtitles.ar ?? "") };
   // Opt-in only: shows a "Made by a Person of Determination" badge if the producer chooses it.
@@ -502,6 +510,7 @@ app.post("/api/inquiries", rateLimit("inquiry", 10), h(async (req, res) => {
     quantity: Math.max(1, Math.min(999, Number(b.quantity) || 1)),
     message: String(b.message || "").slice(0, 1000),
     src: SOURCES.has(b.src) ? b.src : "link",
+    lang: b.lang === "ar" ? "ar" : "en",
     status: "new",
     createdAt: now(),
   });
@@ -602,8 +611,13 @@ app.post("/api/subscriptions", rateLimit("subscribe", 10), h(async (req, res) =>
   if (!contact) return res.status(400).json({ error: "Phone or email is required" });
   if (!b.consent) return res.status(400).json({ error: "Please agree to be contacted" });
   const product = b.productId ? await db.find("products", (p) => p.id === b.productId && p.producerId === producer.id) : null;
+  // Optional reservation from the next harvest: how many the visitor would like (0 = just tell me).
+  const quantity = Math.max(0, Math.min(99, Math.floor(Number(b.quantity) || 0)));
   const dup = await db.find("subscriptions", (s) => s.producerId === producer.id && s.contact === contact && s.productId === (product?.id ?? null) && s.status === "waiting");
-  if (dup) return res.json({ id: dup.id, status: dup.status });
+  if (dup) {
+    if (quantity !== (dup.quantity ?? 0)) await db.update("subscriptions", dup.id, { quantity });
+    return res.json({ id: dup.id, status: dup.status });
+  }
   const user = await currentUser(req);
   if (user) await db.update("users", user.id, { lastContact: contact });
   const row = await db.insert("subscriptions", {
@@ -612,6 +626,7 @@ app.post("/api/subscriptions", rateLimit("subscribe", 10), h(async (req, res) =>
     userId: user?.id ?? null,
     productId: product?.id ?? null,
     productName: product?.name.en ?? null,
+    quantity,
     contact,
     lang: b.lang === "ar" ? "ar" : "en",
     status: "waiting",
