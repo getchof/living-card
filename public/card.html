@@ -21,6 +21,8 @@
         <option value="pack">Product packaging</option>
       </select>
       <button class="ghost" style="color:#fff;border-color:#fff" onclick="print()">Print</button>
+      <button class="ghost" style="color:#fff;border-color:#fff" id="dlPng" title="Front and back as two PNG images">⬇ PNG</button>
+      <button class="ghost" style="color:#fff;border-color:#fff" id="dlPdf" title="Print-ready PDF: 2 pages at 85.6 × 54 mm">⬇ PDF</button>
     </div>
   </header>
   <div class="wrap no-print" id="note"></div>
@@ -28,7 +30,7 @@
 
   <script type="module">
     import { api, esc } from "/common.js";
-    import { drawCardFront } from "/cardart.js";
+    import { drawCardFront, CARD_W, CARD_H } from "/cardart.js";
     const slug = location.pathname.split("/").filter(Boolean).pop();
     const p = await api(`/api/producers/${encodeURIComponent(slug)}`);
     const hasAR = Boolean(p.media?.arMind && p.media?.arFront);
@@ -55,6 +57,113 @@
     }
     document.getElementById("src").onchange = draw;
     draw();
+
+    // ---------- Download: the same two sides as images (PNG) or a print-ready PDF ----------
+    const loadImg = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+
+    async function frontCanvas() {
+      if (!hasAR) return drawCardFront(document.createElement("canvas"), p);
+      // With AR, print exactly the image the camera tracks.
+      const c = Object.assign(document.createElement("canvas"), { width: CARD_W, height: CARD_H });
+      c.getContext("2d").drawImage(await loadImg(p.media.arFront), 0, 0, CARD_W, CARD_H);
+      return c;
+    }
+
+    // Back: QR on the left, short instructions on the right (same layout as the printed card).
+    async function backCanvas() {
+      const src = document.getElementById("src").value;
+      const mm = CARD_W / 85.6;
+      const c = Object.assign(document.createElement("canvas"), { width: CARD_W, height: CARD_H });
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, CARD_W, CARD_H);
+      const qr = await loadImg(`/qr/${encodeURIComponent(p.slug)}.svg?src=${src}`);
+      const q = 30 * mm, x0 = 5 * mm;
+      ctx.drawImage(qr, x0, (CARD_H - q) / 2, q, q);
+      const tx = x0 + q + 4 * mm, maxW = CARD_W - tx - 5 * mm, size = 2.9 * mm, lh = size * 1.45;
+      const lines = [
+        { text: "Scan me, now or back home", font: `bold ${size * 1.1}px system-ui, 'Segoe UI', sans-serif`, color: "#7b3f1d" },
+        { text: `▸ Meet the maker${hasAR ? " (point at the front for AR)" : ""}` },
+        { text: "▸ Ask about the products" },
+        { text: "▸ Order again" },
+        { text: "امسح الرمز: تعرّف على المنتج، اسأل، واطلب مجدداً", rtl: true },
+      ];
+      // Wrap each line to the text column.
+      const out = [];
+      for (const l of lines) {
+        ctx.font = l.font || `${size}px system-ui, 'Segoe UI', Tahoma, sans-serif`;
+        let cur = "";
+        for (const w of l.text.split(" ")) {
+          const next = cur ? `${cur} ${w}` : w;
+          if (cur && ctx.measureText(next).width > maxW) { out.push({ ...l, text: cur }); cur = w; } else cur = next;
+        }
+        out.push({ ...l, text: cur, gap: l.rtl });
+      }
+      let y = (CARD_H - out.length * lh) / 2 + size;
+      for (const l of out) {
+        ctx.font = l.font || `${size}px system-ui, 'Segoe UI', Tahoma, sans-serif`;
+        ctx.fillStyle = l.color || "#2b2118";
+        ctx.direction = l.rtl ? "rtl" : "ltr";
+        ctx.textAlign = l.rtl ? "right" : "left";
+        ctx.fillText(l.text, l.rtl ? tx + maxW : tx, y);
+        y += lh;
+      }
+      return c;
+    }
+
+    function save(blob, name) {
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+      document.body.append(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+    const toBlob = (c, type, q) => new Promise((ok) => c.toBlob(ok, type, q));
+    const baseName = () => `living-card-${p.slug}-${document.getElementById("src").value}`;
+
+    // Minimal PDF: one page per side, each a full-bleed JPEG at the real card size.
+    async function makePdf(canvases) {
+      const W = (85.6 / 25.4) * 72, H = (54 / 25.4) * 72; // points
+      const enc = new TextEncoder();
+      const parts = [], offsets = [];
+      let len = 0;
+      const push = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
+      const obj = (n, ...body) => { offsets[n] = len; push(`${n} 0 obj\n`); body.forEach(push); push("\nendobj\n"); };
+      push("%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n");
+      const pages = canvases.map((_, i) => 3 + i * 3);
+      obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+      obj(2, `<< /Type /Pages /Kids [${pages.map((n) => `${n} 0 R`).join(" ")}] /Count ${pages.length} >>`);
+      for (const [i, c] of canvases.entries()) {
+        const n = 3 + i * 3;
+        const jpg = new Uint8Array(await (await toBlob(c, "image/jpeg", 0.95)).arrayBuffer());
+        const content = `q ${W.toFixed(2)} 0 0 ${H.toFixed(2)} 0 0 cm /Im0 Do Q`;
+        obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W.toFixed(2)} ${H.toFixed(2)}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+        obj(n + 1, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+        obj(n + 2, `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, "\nendstream");
+      }
+      const xref = len, count = 3 + canvases.length * 3;
+      push(`xref\n0 ${count}\n0000000000 65535 f \n`);
+      for (let n = 1; n < count; n++) push(`${String(offsets[n]).padStart(10, "0")} 00000 n \n`);
+      push(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+      return new Blob(parts, { type: "application/pdf" });
+    }
+
+    async function busy(btn, job) {
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Preparing…";
+      try { await job(); } catch (e) { alert(`Download failed: ${e.message}`); }
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+    document.getElementById("dlPng").onclick = (e) => busy(e.currentTarget, async () => {
+      const [front, back] = await Promise.all([frontCanvas(), backCanvas()]);
+      save(await toBlob(front, "image/png"), `${baseName()}-front.png`);
+      await new Promise((r) => setTimeout(r, 400)); // some browsers drop a second download fired at once
+      save(await toBlob(back, "image/png"), `${baseName()}-back.png`);
+    });
+    document.getElementById("dlPdf").onclick = (e) => busy(e.currentTarget, async () => {
+      save(await makePdf([await frontCanvas(), await backCanvas()]), `${baseName()}.pdf`);
+    });
   </script>
 </body>
 </html>
