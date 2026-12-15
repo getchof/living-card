@@ -8,22 +8,34 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="/">The Living Card<small>Dhafra Connect</small></a><a href="/account" class="small">Visitor account →</a></header>
+  <header class="topbar"><a class="brand" href="/">The Living Card<small>Dhafra Connect</small></a><button class="ghost small" id="langBtn"></button></header>
   <main class="wrap">
     <form class="card auth-card" id="staffForm">
-      <h1>Staff &amp; Connector sign-in</h1>
-      <p class="muted">Use the shared team password.</p>
-      <label for="sp">Password</label>
+      <h1 data-t="title"></h1>
+      <p class="muted" data-t="lead"></p>
+      <label for="sp" data-t="password"></label>
       <input id="sp" type="password" name="password" required autocomplete="current-password" />
       <p class="form-err" role="alert"></p>
-      <button class="big wide-btn">Sign in</button>
+      <button class="big wide-btn" data-t="signIn"></button>
       <p class="small muted" id="dev"></p>
       <hr>
-      <p class="center">Producer or visitor? <a href="/account">Sign in here</a></p>
+      <p class="center"><span data-t="other"></span> <a href="/account" data-t="otherLink"></a></p>
     </form>
   </main>
   <script type="module">
-    import { api } from "/common.js";
+    import { api, getLang, setLang } from "/common.js";
+    const T = {
+      en: { title: "Staff & Connector sign-in", lead: "Use the shared team password.", password: "Password", signIn: "Sign in", other: "Producer or visitor?", otherLink: "Sign in here", lang: "العربية" },
+      ar: { title: "دخول الفريق والموصّلين", lead: "استخدم كلمة مرور الفريق المشتركة.", password: "كلمة المرور", signIn: "تسجيل الدخول", other: "منتِج أو زائر؟", otherLink: "سجّل الدخول من هنا", lang: "English" },
+    };
+    let lang = getLang();
+    function labels() {
+      setLang(lang);
+      for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[lang][el.dataset.t];
+      document.getElementById("langBtn").textContent = T[lang].lang;
+    }
+    document.getElementById("langBtn").onclick = () => { lang = lang === "ar" ? "en" : "ar"; labels(); };
+    labels();
     const go = () => (location.href = "/dashboard");
     const err = document.querySelector(".form-err");
     const me = await api("/api/me");

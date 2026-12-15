@@ -201,6 +201,31 @@ export function visitorId() {
   return id;
 }
 
+// The server answers in English; these are the messages people can actually run into.
+const ERRORS_AR = {
+  "Add a photo or describe the product": "أضف صورة أو صف المنتج",
+  "Contact (phone or email) is required": "الهاتف أو البريد الإلكتروني مطلوب",
+  "Phone or email is required": "الهاتف أو البريد الإلكتروني مطلوب",
+  "File too large": "الملف كبير جداً",
+  "Login required": "يرجى تسجيل الدخول",
+  "Please sign in": "يرجى تسجيل الدخول",
+  "Login is disabled until ADMIN_PASSWORD is set on the server.": "الدخول معطّل حتى يتم ضبط كلمة مرور الفريق على الخادم.",
+  "Map link must start with https://": "يجب أن يبدأ رابط الخريطة بـ https://",
+  "Password must be at least 6 characters": "كلمة المرور ٦ أحرف على الأقل",
+  "Photo must be JPG, PNG or WebP": "يجب أن تكون الصورة بصيغة JPG أو PNG أو WebP",
+  "Please agree to be contacted": "يرجى الموافقة على التواصل معك",
+  "Please enter your farm or shop name": "يرجى كتابة اسم مزرعتك أو متجرك",
+  "Producer not found": "لم يُعثر على المنتِج",
+  "Product not found": "لم يُعثر على المنتج",
+  "Server error": "حدث خطأ. حاول مرة أخرى.",
+  "That username is taken": "اسم المستخدم هذا مستخدَم",
+  "Too many requests, please wait a minute.": "محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.",
+  "Username: 3–24 characters, letters, numbers, . _ or -": "اسم المستخدم: من ٣ إلى ٢٤ حرفاً إنجليزياً أو رقماً أو . _ -",
+  "Wrong password": "كلمة المرور غير صحيحة",
+  "Wrong username or password": "اسم المستخدم أو كلمة المرور غير صحيحة",
+};
+const localError = (msg) => (document.documentElement.lang === "ar" ? ERRORS_AR[msg] ?? msg : msg);
+
 export async function api(path, opts = {}) {
   const res = await fetch(path, {
     method: opts.method || (opts.body ? "POST" : "GET"),
@@ -213,7 +238,7 @@ export async function api(path, opts = {}) {
   }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new Error(localError(data.error || "Server error"));
   return data;
 }
 

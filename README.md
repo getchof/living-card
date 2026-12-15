@@ -60,7 +60,7 @@ Producers can also do this themselves: the dashboard home shows a 3-step checkli
 - **AI:** Google Gemini (`gemini-3.5-flash-lite`, free tier available; change with `GEMINI_MODEL`) first, then xAI Grok as a backup, then offline keyword matching. Each step is tried only if the one before is missing or fails, and offline answers are labelled as such. Answers are structured JSON. The assistant only uses the producer's approved facts and recommends in-stock products. You can change the order with `AI_PROVIDERS` and the models with `GEMINI_MODEL` / `GROK_MODEL`.
 - **Voice questions** through browser speech recognition, with typing as the fallback.
 - **Human handover:** unanswered questions go to the Connector inbox. Answering one can add it to the producer's approved facts, so the AI knows it next time.
-- **Bilingual:** Arabic/English UI and content, with full RTL.
+- **Bilingual:** Arabic/English everywhere, including the producer and staff dashboard, with full RTL.
 - **No account needed to scan or order.** After an order, visitors can create an account, and what they did as a guest (cards, orders, reservations) moves into it.
 - **Dashboard in four tabs:** Home (setup checklist, what needs attention, visitor numbers), Orders (orders, reservations and questions), Products, and My page. Staff see every producer.
 - **Abuse protection:** rate limits on the assistant (20/min/IP), inquiries, handovers, scans and login.
