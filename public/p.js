@@ -69,6 +69,10 @@ function videoHtml(url) {
 
 const waLink = () => `https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(`${L(producer.name)} – The Living Card`)}`;
 const isSaved = () => Boolean(visit?.saved || account?.savedProducerIds?.includes(producer.id));
+// Someone who has ordered from this producer before sees "Order again"; everyone else sees "Order".
+const orderedKey = () => `lc_ordered_${producer.id}`;
+const hasOrdered = () => Boolean(visit?.ordered || localStorage.getItem(orderedKey()));
+const orderWord = () => t(hasOrdered() ? "orderAgain" : "order");
 // Coming back here after signing up must not count as another scan.
 const signupLink = (back) =>
   `/account?mode=signup&role=visitor${back ? `&next=${encodeURIComponent(`/p/${slug}?from=account`)}` : ""}`;
@@ -87,7 +91,7 @@ function productHtml(p) {
           <span class="price">${priceText(p)}${p.size ? ` <small>/ ${esc(p.size)}</small>` : ""}</span>
           <span class="pill ${p.availability}"><span aria-hidden="true">${{ in_stock: "✓", low: "!", out: "✕" }[p.availability] ?? ""}</span> ${esc(t(p.availability))}</span>
         </div>
-        <button class="wide-btn ${out ? "ghost" : ""}" data-order="${p.id}">${esc(t(out ? "reserve" : "order"))}</button>
+        <button class="wide-btn ${out ? "ghost" : ""}" data-order="${p.id}">${esc(out ? t("reserve") : orderWord())}</button>
       </div>
     </div>`;
 }
@@ -128,7 +132,10 @@ function render() {
     <section class="hero hero-card">
       <div class="hero-banner">${producer.media?.artwork ? `<img src="${esc(producer.media.artwork)}" alt="">` : `<canvas id="heroArt" aria-hidden="true"></canvas>`}</div>
       <div class="hero-body">
-        <h1>${esc(L(producer.name))}</h1>
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <h1>${esc(L(producer.name))}</h1>
+          <span class="pill local-pill">🌴 ${esc(t("madeInDhafra"))}</span>
+        </div>
         <p class="hero-tagline">${esc(L(producer.tagline))}</p>
         ${producer.podMaker ? `<p><span class="pod-badge">💜 ${esc(t("podBadge"))}</span></p>` : ""}
         ${producer.isSample ? `<p><span class="sample-badge">${esc(t("sampleNote"))}</span></p>` : ""}
@@ -168,7 +175,7 @@ function render() {
     </section>
 
     <div class="action-bar">
-      <a class="btn" href="#products">${esc(t("order"))}</a>
+      <a class="btn" href="#products">${esc(orderWord())}</a>
       <button type="button" class="ghost" id="askBtn">${esc(t("arAsk"))}</button>
       ${producer.whatsapp ? `<a class="btn green" target="_blank" rel="noopener" href="${waLink()}">WhatsApp</a>` : ""}
     </div>`;
@@ -203,7 +210,7 @@ function renderSheet() {
       ${order && producer.whatsapp ? `<p class="center small"><a href="${waLink()}" target="_blank" rel="noopener">${esc(t("sentWhatsapp"))}</a></p>` : ""}`;
   } else {
     const canOrder = p && p.availability !== "out";
-    box.innerHTML = `${sheetHead(esc(t(kind === "order" ? "order" : "reserve")))}
+    box.innerHTML = `${sheetHead(esc(kind === "order" ? orderWord() : t("reserve")))}
       ${p ? `<div class="sheet-prod">${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}<div><b>${esc(L(p.name))}</b><div class="price">${priceText(p)}</div></div></div>` : ""}
       ${canOrder ? `<div class="seg">
         <button type="button" data-kind="order" aria-pressed="${kind === "order"}">${esc(t("kindNow"))}</button>
@@ -245,6 +252,10 @@ async function submitSheet(e) {
     else await api("/api/subscriptions", { body: { ...body, consent: f.consent.checked } });
     sheet.contact = f.contact.value;
     sheet.sent = { contact: f.contact.value, qty: Number(body.quantity) };
+    if (order) {
+      localStorage.setItem(orderedKey(), "1");
+      document.querySelectorAll("[data-order]:not(.ghost), .action-bar a[href='#products']").forEach((b) => (b.textContent = orderWord()));
+    }
     renderSheet();
     $("orderSheet").querySelector("h2").focus();
   } catch (err) {
@@ -295,7 +306,7 @@ function renderLog() {
       }
       if (m.handedOver) html += `<div class="handover small">${esc(t("handoverDone"))}</div>`;
       if (m.products?.length) {
-        html += `<div class="suggest">${m.products.map((p) => `<button type="button" data-chat-order="${p.id}">${esc(t(p.availability === "out" ? "reserve" : "order"))}: ${esc(L(p.name))}</button>`).join("")}</div>`;
+        html += `<div class="suggest">${m.products.map((p) => `<button type="button" data-chat-order="${p.id}">${esc(p.availability === "out" ? t("reserve") : orderWord())}: ${esc(L(p.name))}</button>`).join("")}</div>`;
       }
       return html;
     })

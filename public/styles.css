@@ -411,3 +411,6 @@ body:has(dialog[open]) { overflow: hidden; }
   #simpleBtn .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   body.simple .dash-tabs button { padding: .85rem .35rem; font-size: .95rem; }
 }
+
+/* "Made in Al Dhafra" label next to the producer's name. */
+.local-pill { background: #e6f0e8; color: var(--palm); border: 1px solid #b9d3bf; white-space: nowrap; }

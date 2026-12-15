@@ -511,7 +511,11 @@ app.post("/api/scan", rateLimit("scan", 60), h(async (req, res) => {
     }
     saved = true;
   }
-  res.json({ visits: previous.length + 1, isReturn, saved });
+  // Has this browser (or signed-in visitor) ordered from this producer before? Then the page says "Order again".
+  const vk = visitorKey(visitorId);
+  const ordered = Boolean(await db.find("inquiries", (q) => q.producerId === producer.id && q.type === "reorder"
+    && ((vk && q.visitorId === vk) || (user && q.userId === user.id))));
+  res.json({ visits: previous.length + 1, isReturn, saved, ordered });
 }));
 
 // ---------- Inquiries / reorders ----------

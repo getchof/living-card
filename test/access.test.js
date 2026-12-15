@@ -190,3 +190,18 @@ test("the dashboard never reveals a visitor's browser id", async () => {
     for (const row of (await ok("GET", url, { cookie: staff })).data) assert.ok(!("visitorId" in row), url);
   }
 });
+
+test("only visitors who ordered before are told to order again", async () => {
+  const fresh = "order-again-test-visitor-1";
+  const other = "order-again-test-visitor-2";
+  const scan = async (v, slug = VICTIM) => (await ok("POST", "/api/scan", { body: { slug, src: "card", visitorId: v } })).data;
+  assert.equal((await scan(fresh)).ordered, false);
+  // A question is not an order.
+  await ok("POST", "/api/inquiries", { body: { slug: VICTIM, type: "question", contact: "0500000001", visitorId: fresh } });
+  assert.equal((await scan(fresh)).ordered, false);
+  await ok("POST", "/api/inquiries", { body: { slug: VICTIM, type: "reorder", contact: "0500000001", quantity: 1, visitorId: fresh } });
+  assert.equal((await scan(fresh)).ordered, true);
+  // Another browser, or another producer, still sees "Order".
+  assert.equal((await scan(other)).ordered, false);
+  assert.equal((await scan(fresh, "sample-sadu-weaver")).ordered, false);
+});
