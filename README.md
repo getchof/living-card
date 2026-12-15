@@ -18,11 +18,13 @@ npm start                 # http://localhost:3000
 
 | Page | URL | Who |
 |---|---|---|
-| Home / producer list | `/` | public |
+| Home: choose visitor or producer, or just browse | `/` | public |
+| Sign in / sign up, then the visitor's cards and orders | `/account` | public |
 | Visitor page (what the QR opens) | `/p/sample-date-farm?src=card` | public |
 | AR view (camera) | `/ar/sample-date-farm` | public, needs HTTPS on phones |
 | Printable card (front + QR back) | `/card/sample-date-farm` | public |
-| Dashboard | `/dashboard` → `/login` | staff (password) |
+| Producer dashboard | `/dashboard` → `/account` | producer accounts |
+| Staff & Connector dashboard | `/login` → `/dashboard` | staff (shared password) |
 
 The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is `dhafra-demo` and the server prints a warning.
 
@@ -32,14 +34,16 @@ The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is
 
 ## Set up a producer (about 10 minutes, done by a Connector)
 
-1. **Dashboard → + Register producer.** Enter the name, story (AR/EN) and WhatsApp number.
-2. **Producer profile & products.** Add products and their stock status. Write the **approved facts** (one per line) that the AI may use.
-3. **Media, subtitles & AR:**
+Producers can also do this themselves: the dashboard home shows a 3-step checklist (first product, story, card).
+
+1. **Dashboard → + New producer.** Enter the name and WhatsApp number. Then follow the checklist.
+2. **Products → Add a product** by speaking or typing. **My page → What the assistant may say:** write the approved facts (one per line).
+3. **My page → Your video / Your Living Card:**
    1. Upload the meet-the-maker video: an MP4, 30–60 s, landscape, up to 80 MB.
-   2. Paste the subtitles (WebVTT) in English and Arabic.
+   2. Paste the subtitles (WebVTT) in English and Arabic (under *Subtitles and sign language*).
    3. Optionally upload a detailed photo as the card artwork. Otherwise the producer gets their own **Sadu-weave pattern**, generated uniquely from their name.
-   4. Click **Build AR target**. The browser draws the card front, compiles it into a MindAR tracking file (about 10–20 s), and saves both.
-4. **Print Living Card.** Print at 100% scale, in colour, on matte card. Choose the *Festival card* or *Product packaging* QR. Both open the same page, but scans are counted separately.
+   4. Click **Make my card**. The browser draws the card front, compiles it into a MindAR tracking file (about 10–20 s), and saves both.
+4. **Print my card.** Print at 100% scale, in colour, on matte card. Choose the *Festival card* or *Product packaging* QR. Both open the same page, but scans are counted separately.
 
 ## Decisions
 
@@ -57,10 +61,11 @@ The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is
 - **Voice questions** through browser speech recognition, with typing as the fallback.
 - **Human handover:** unanswered questions go to the Connector inbox. Answering one can add it to the producer's approved facts, so the AI knows it next time.
 - **Bilingual:** Arabic/English UI and content, with full RTL.
-- **Dashboard:** password login, producer registration, products and availability, inquiries (new → contacted → closed), the Connector inbox, and analytics (scans by source, unique and returning visitors).
+- **No account needed to scan or order.** After an order, visitors can create an account, and what they did as a guest (cards, orders, reservations) moves into it.
+- **Dashboard in four tabs:** Home (setup checklist, what needs attention, visitor numbers), Orders (orders, reservations and questions), Products, and My page. Staff see every producer.
 - **Abuse protection:** rate limits on the assistant (20/min/IP), inquiries, handovers, scans and login.
 - **Speak & Snap (inclusion):** producers who can't easily type, such as People of Determination and elderly artisans, take a photo and describe the product by voice in Arabic or English. Gemini writes a bilingual listing with category, size, a customer fact and a price suggestion from the price guide. A person reviews it before it's published. It also works offline, and understands Arabic digits and spoken sizes like "نص كيلو".
-- **Simple mode** in the dashboard: big buttons, advanced panels hidden, opens on Speak & Snap.
+- **Simple mode** in the dashboard: larger text and buttons, optional panels hidden.
 - **Accessible visitor page:** read aloud (Arabic/English), larger text, high contrast, and an optional sign-language version of the maker video.
 - **"Made by a Person of Determination" badge:** shown only when the producer opts in.
 - **Reserve from the next harvest:** visitors leave a phone or email (with consent) and, optionally, how many they'd like from the next harvest or restock. No payment is taken. Producers see a demand summary ("4 reserved by 2 people") and a waiting list with ready-written WhatsApp/email messages in each visitor's language.
@@ -122,9 +127,9 @@ Notes:
 2. Hand a judge the printed card. They scan the QR and land on the producer page.
 3. Tap **Bring the card to life**, point at the card front, and the video plays on the card with captions.
 4. Ask *"How should I store these dates?"* The AI answers from the approved facts.
-5. Ask something that isn't covered (*"Do you ship to Germany?"*). Send it to the team, and it appears in the **Connector inbox**. Answer it and tick *add to approved facts*, then ask again.
-6. **Order again.** The inquiry appears on the dashboard.
-7. The overview shows scans by source and returning visitors.
+5. Ask something that isn't covered (*"Do you ship to Germany?"*). Send it to the team, and it appears under **Orders → Questions**. Answer it and tick *add to approved facts*, then ask again.
+6. **Order** a product. It appears under **Orders**. Then create an account from the confirmation: the order is already there.
+7. The dashboard home shows scans by source and returning visitors.
 
 All seed data is marked as sample/demo. Don't present demo inquiries as real sales.
 
@@ -138,6 +143,7 @@ lib/assistant.js     Gemini / Grok assistant + offline fallback
 lib/auth.js          Staff login cookie + rate limiter
 public/p.*           Visitor page          public/ar.*        AR view
 public/card.html     Printable card        public/cardart.js  Sadu card-front generator
-public/dashboard.*   Staff dashboard       public/login.html
+public/dashboard.*   Dashboard             public/dash-i18n.js  Dashboard text
+public/account.html  Sign-up, visitor account   public/login.html  Staff sign-in
 data/seed.json       Sample producer (demo)
 ```

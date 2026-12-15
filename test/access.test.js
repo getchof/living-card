@@ -163,3 +163,30 @@ test("a Connector's answer teaches the assistant", async () => {
   assert.equal(r.needs_human, false);
   assert.match(r.answer, /Not yet, UAE only/);
 });
+
+test("guest orders join the account created afterwards, for that browser only", async () => {
+  const visitorId = crypto.randomUUID();
+  await ok("POST", "/api/scan", { body: { slug: VICTIM, src: "card", visitorId } });
+  await ok("POST", "/api/inquiries", { body: { slug: VICTIM, contact: "late@example.com", productId, quantity: 4, visitorId } });
+  await ok("POST", "/api/subscriptions", { body: { slug: VICTIM, contact: "late@example.com", consent: true, visitorId } });
+  const late = (await ok("POST", "/api/users/signup", { body: { username: "late", password: "secret123" } })).cookie;
+  const overview = async (cookie) => (await ok("GET", "/api/users/me/overview", { cookie })).data;
+  assert.equal((await overview(late)).orders.length, 0);
+
+  await ok("POST", "/api/users/me/claim", { cookie: late, body: { visitorId } });
+  const mine = await overview(late);
+  assert.equal(mine.orders[0].quantity, 4);
+  assert.equal(mine.waiting.length, 1);
+  assert.deepEqual(mine.cards.map((c) => c.slug), [VICTIM]);
+
+  // Already owned, so a second account can't take them; and signed-out visitors can't claim.
+  await ok("POST", "/api/users/me/claim", { cookie: producer, body: { visitorId } });
+  assert.equal((await overview(producer)).orders.length, 0);
+  assert.equal((await call("POST", "/api/users/me/claim", { body: { visitorId } })).status, 401);
+});
+
+test("the dashboard never reveals a visitor's browser id", async () => {
+  for (const url of ["/api/inquiries", "/api/admin/subscriptions"]) {
+    for (const row of (await ok("GET", url, { cookie: staff })).data) assert.ok(!("visitorId" in row), url);
+  }
+});

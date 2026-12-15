@@ -7,12 +7,13 @@ let lang = getLang();
 let producer = null;
 let visit = null;
 let account = null; // signed-in visitor (optional)
-let recommended = new Set();
-const chat = []; // {role, content, mode?, needs_human?}
-let sent = null; // last confirmation shown in place of a form: { kind: "order" | "notify", contact }
+const chat = []; // {role, content, mode?, needs_human?, products?}
+// The order sheet: which product, and whether it's for now or the next harvest.
+let sheet = { product: null, kind: "order", contact: "", sent: null };
 
 const t = (k) => I18N[lang][k] ?? I18N.en[k] ?? k;
-const L = (obj) => obj?.[lang] || obj?.en || "";
+const L = (obj) => obj?.[lang] || obj?.en || obj?.ar || "";
+const $ = (id) => document.getElementById(id);
 
 // ---------- Accessibility: read aloud, larger text, high contrast (remembered on this device) ----------
 let reading = false;
@@ -30,7 +31,7 @@ function pageScript() {
   if (producer.podMaker) parts.push(t("podBadge"));
   parts.push(`${t("story")}. ${L(producer.story)}`, t("products"));
   for (const p of producer.products) {
-    parts.push(`${L(p.name)}. ${t("priceLabel")}: ${p.price} ${lang === "ar" ? "درهم" : "dirhams"}. ${t(p.availability)}. ${L(p.description)}`);
+    parts.push(`${L(p.name)}. ${p.price > 0 ? `${t("priceLabel")}: ${p.price} ${lang === "ar" ? "درهم" : "dirhams"}` : t("askPrice")}. ${t(p.availability)}. ${L(p.description)}`);
   }
   return parts.filter(Boolean).join(". ");
 }
@@ -66,43 +67,48 @@ function videoHtml(url) {
   return `<div class="video"><video src="${esc(url)}" controls playsinline preload="metadata">${tracks}</video></div>`;
 }
 
+const waLink = () => `https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(`${L(producer.name)} – The Living Card`)}`;
+const isSaved = () => Boolean(visit?.saved || account?.savedProducerIds?.includes(producer.id));
+// Coming back here after signing up must not count as another scan.
+const signupLink = (back) =>
+  `/account?mode=signup&role=visitor${back ? `&next=${encodeURIComponent(`/p/${slug}?from=account`)}` : ""}`;
+
+const priceText = (p) => (p.price > 0 ? `${p.price} ${esc(p.currency)}` : esc(t("askPrice")));
+
+function productHtml(p) {
+  const out = p.availability === "out";
+  return `
+    <div class="prod ${out ? "is-out" : ""}">
+      <div class="prod-img">${p.image ? `<img src="${esc(p.image)}" alt="${esc(L(p.name))}" loading="lazy">` : `<span aria-hidden="true">🌴</span>`}</div>
+      <div class="prod-body">
+        <strong>${esc(L(p.name))}</strong>
+        <div class="small muted">${esc(L(p.description))}</div>
+        <div class="row" style="justify-content:space-between;margin:.5rem 0">
+          <span class="price">${priceText(p)}${p.size ? ` <small>/ ${esc(p.size)}</small>` : ""}</span>
+          <span class="pill ${p.availability}"><span aria-hidden="true">${{ in_stock: "✓", low: "!", out: "✕" }[p.availability] ?? ""}</span> ${esc(t(p.availability))}</span>
+        </div>
+        <button class="wide-btn ${out ? "ghost" : ""}" data-order="${p.id}">${esc(t(out ? "reserve" : "order"))}</button>
+      </div>
+    </div>`;
+}
+
+// One quiet line about the account, never a wall: the page is always usable without one.
+function accountLine() {
+  if (isSaved()) return `<p><a class="saved-chip" href="/account">${esc(t("savedCard"))}</a></p>`;
+  if (account) return "";
+  const back = visit?.isReturn;
+  return `<div class="save-line ${back ? "again" : ""}"><span>${esc(back ? t("welcomeBack").replace("{n}", visit.visits) : t("saveLead"))}</span>
+    <a class="btn small" href="${esc(signupLink(true))}">${esc(t("saveCard"))}</a></div>`;
+}
+
 function render() {
   setLang(lang);
   document.title = `${L(producer.name)} · The Living Card`;
   document.querySelector("[data-t=platform]").textContent = t("platform");
-  document.getElementById("homeLink").title = t("backHome");
-  document.getElementById("langBtn").textContent = t("lang");
-  document.getElementById("acctLink").textContent = account ? `👤 @${account.username}` : `👤 ${t("signIn")}`;
-  document.getElementById("acctLink").href = account ? "/account" : `/account?next=${encodeURIComponent(location.pathname)}`;
-
-  const products = producer.products
-    .map(
-      (p) => `
-      <div class="prod ${recommended.has(p.id) ? "highlight" : ""} ${p.availability === "out" ? "is-out" : ""}" id="p-${p.id}">
-        <div class="prod-img">${p.image ? `<img src="${esc(p.image)}" alt="${esc(L(p.name))}" loading="lazy">` : `<span>🌴</span>`}
-          ${recommended.has(p.id) ? `<span class="pill new prod-tag">${esc(t("recommended"))}</span>` : ""}</div>
-        <div class="prod-body">
-          <strong>${esc(L(p.name))}</strong>
-          <div class="small muted">${esc(L(p.description))}</div>
-          <div class="row" style="justify-content:space-between;margin:.5rem 0">
-            <span class="price">${p.price} ${esc(p.currency)}${p.size ? ` <small>/ ${esc(p.size)}</small>` : ""}</span>
-            <span class="pill ${p.availability}"><span aria-hidden="true">${{ in_stock: "✓", low: "!", out: "✕" }[p.availability] ?? ""}</span> ${esc(t(p.availability))}</span>
-          </div>
-          ${
-            p.availability === "out"
-              ? `<button class="small ghost" style="width:100%" data-notify="${p.id}">${esc(t("notifyMe"))}</button>`
-              : `<button class="small" style="width:100%" data-order="${p.id}">${esc(t("orderAgain"))}</button>`
-          }
-        </div>
-      </div>`,
-    )
-    .join("");
-
-  const wa = producer.whatsapp
-    ? `<a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(
-        `${L(producer.name)} – The Living Card`,
-      )}">${esc(t("whatsapp"))}</a>`
-    : "";
+  $("homeLink").title = t("backHome");
+  $("langBtn").textContent = t("lang");
+  $("acctLink").textContent = account ? `@${account.username}` : t("signIn");
+  $("acctLink").href = account ? "/account" : `/account?next=${encodeURIComponent(`/p/${slug}?from=account`)}`;
 
   const mapHref =
     producer.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(producer.location || "Al Dhafra")}`;
@@ -116,146 +122,161 @@ function render() {
     .map(([icon, label, body]) => `<div class="info-tile"><span class="info-icon" aria-hidden="true">${icon}</span><div><b>${esc(label)}</b><div class="small">${body}</div></div></div>`)
     .join("");
 
-  document.getElementById("app").innerHTML = `
-    ${producer.approved === false ? `<div class="welcome-back" style="background:#fff3cd;border-color:#f0d68a;color:#6b4e00">⏳ ${esc(t("notListed"))}</div>` : ""}
-    ${producer.isSample ? `<p><span class="sample-badge">${esc(t("sampleNote"))}</span></p>` : ""}
-    ${visit?.saved ? `<p><a class="saved-chip" href="/account">${esc(t("savedCard"))}</a></p>` : ""}
-    ${visit?.isReturn ? `<div class="welcome-back">${esc(t("welcomeBack").replace("{n}", visit.visits))}</div>` : ""}
-
-    <div class="a11y-bar" role="toolbar" aria-label="${esc(t("a11yBar"))}">
-      <button class="ghost small" id="readBtn" aria-pressed="${reading}">${esc(t(reading ? "stopReading" : "readAloud"))}</button>
-      <button class="ghost small" id="largeBtn" aria-pressed="${a11y.large}">${esc(t("largeText"))}</button>
-      <button class="ghost small" id="contrastBtn" aria-pressed="${a11y.contrast}">${esc(t("contrast"))}</button>
-    </div>
+  $("app").innerHTML = `
+    ${producer.approved === false ? `<div class="notice">${esc(t("notListed"))}</div>` : ""}
 
     <section class="hero hero-card">
       <div class="hero-banner">${producer.media?.artwork ? `<img src="${esc(producer.media.artwork)}" alt="">` : `<canvas id="heroArt" aria-hidden="true"></canvas>`}</div>
       <div class="hero-body">
-        <div class="row" style="justify-content:space-between;align-items:flex-start">
-          <h1>${esc(L(producer.name))}</h1>
-          <span class="pill local-pill">🌴 ${esc(t("madeInDhafra"))}</span>
-        </div>
+        <h1>${esc(L(producer.name))}</h1>
         <p class="hero-tagline">${esc(L(producer.tagline))}</p>
         ${producer.podMaker ? `<p><span class="pod-badge">💜 ${esc(t("podBadge"))}</span></p>` : ""}
-        <div class="info-grid">${info}</div>
+        ${producer.isSample ? `<p><span class="sample-badge">${esc(t("sampleNote"))}</span></p>` : ""}
+        ${producer.media?.arMind ? `<a class="btn big green wide-btn" href="/ar/${slug}">${esc(t("viewAR"))}</a>` : ""}
+        ${accountLine()}
+        <div class="row tools">
+          <button type="button" class="link" id="shareBtn">↗ ${esc(t("share"))}</button>
+          <details class="a11y">
+            <summary>${esc(t("a11yBar"))}</summary>
+            <div class="a11y-bar">
+              <button class="ghost small" id="readBtn" aria-pressed="${reading}">${esc(t(reading ? "stopReading" : "readAloud"))}</button>
+              <button class="ghost small" id="largeBtn" aria-pressed="${a11y.large}">${esc(t("largeText"))}</button>
+              <button class="ghost small" id="contrastBtn" aria-pressed="${a11y.contrast}">${esc(t("contrast"))}</button>
+            </div>
+          </details>
+        </div>
       </div>
     </section>
 
-    <nav class="jump subnav row" aria-label="${esc(L(producer.name))}">
-      <a href="#story">${esc(t("navStory"))}</a>
-      <a href="#products">${esc(t("navProducts"))}</a>
-      <a href="#chat">${esc(t("navAsk"))}</a>
-      <a href="#order">${esc(t("navOrder"))}</a>
-      <button type="button" class="ghost small" id="shareBtn">↗ ${esc(t("share"))}</button>
-    </nav>
-
-    <section class="card" id="story">
+    <section class="sect" id="story">
       <h2>${esc(t("meetMaker"))}</h2>
-      <div class="row" style="margin-bottom:.8rem">
-        ${producer.media?.arMind ? `<a class="btn green" href="/ar/${slug}">${esc(t("viewAR"))}</a>` : ""}
-        ${producer.media?.signVideo ? `<button class="ghost" id="signBtn">${esc(t(useSign ? "standardVersion" : "signVersion"))}</button>` : ""}
-      </div>
-      ${videoHtml(useSign && producer.media?.signVideo ? producer.media.signVideo : producer.videoUrl)}
-      <h3 style="margin-top:1rem">${esc(t("story"))}</h3>
-      <p>${esc(L(producer.story))}</p>
+      ${producer.videoUrl ? videoHtml(useSign && producer.media?.signVideo ? producer.media.signVideo : producer.videoUrl) : ""}
+      ${producer.media?.signVideo ? `<p><button class="ghost small" id="signBtn">${esc(t(useSign ? "standardVersion" : "signVersion"))}</button></p>` : ""}
+      <p>${esc(L(producer.story) || t("noStory"))}</p>
       ${producer.connector ? `<p class="small muted">${esc(t("supportedBy"))}: ${esc(producer.connector.name)}</p>` : ""}
     </section>
 
-    <section class="card" id="products">
+    <section class="sect" id="products">
       <h2>${esc(t("products"))}</h2>
-      ${products ? `<div class="prod-grid">${products}</div>` : "<p class='muted'>—</p>"}
+      ${producer.products.length ? `<div class="prod-grid">${producer.products.map(productHtml).join("")}</div>` : `<p class="muted">${esc(t("noProducts"))}</p>`}
+      <p class="center"><button type="button" class="link" id="anyBtn">${esc(t("anyHarvest"))}</button></p>
     </section>
 
-    <section class="card" id="chat">
-      <h2>${esc(t("askTitle"))}</h2>
-      <div class="chat-log" id="log"></div>
-      <div class="suggest" id="suggest">${t("suggestions").map((s) => `<button>${esc(s)}</button>`).join("")}</div>
-      <form class="row" id="askForm">
-        <input class="grow" id="q" autocomplete="off" placeholder="${esc(t("askPlaceholder"))}" style="flex:1;width:auto" />
-        <button type="button" class="ghost" id="mic" title="Voice">${t("speak")}</button>
-        <button>${esc(t("send"))}</button>
-      </form>
+    <section class="sect" id="visit">
+      <h2>${esc(t("goodToKnow"))}</h2>
+      <div class="info-grid">${info}</div>
     </section>
 
-    <section class="card" id="order">
-      <h2>${esc(t("orderTitle"))}</h2>
-      ${sent?.kind === "order" ? sentPanel(sent, wa) : ""}
-      <form id="orderForm" class="${sent?.kind === "order" ? "hidden" : ""}">
-        <div class="grid2">
-          <div>
-            <label>${esc(t("product"))}</label>
-            <select name="productId">
-              <option value="">${esc(t("general"))}</option>
-              ${producer.products.map((p) => `<option value="${p.id}" ${p.availability === "out" ? "disabled" : ""}>${esc(L(p.name))}</option>`).join("")}
-            </select>
-          </div>
-          <div><label>${esc(t("quantity"))}</label><input name="quantity" type="number" min="1" max="999" value="1" /></div>
-          <div><label>${esc(t("yourName"))}</label><input name="customerName" value="${esc(account?.displayName ?? "")}" /></div>
-          <div><label>${esc(t("contact"))}</label><input name="contact" required value="${esc(account?.lastContact ?? "")}" /></div>
-        </div>
-        <label>${esc(t("message"))}</label>
-        <textarea name="message" rows="2"></textarea>
-        <p class="small muted">${esc(t("orderNote"))}</p>
-        <div class="row"><button>${esc(t("submit"))}</button>${wa}</div>
-      </form>
-    </section>
-
-    <section class="card notify-card" id="notify">
-      <h2>${esc(t("notifyTitle"))}</h2>
-      ${sent?.kind === "notify" ? sentPanel(sent) : `<p class="muted">${esc(t("notifyLead"))}</p>`}
-      <form id="notifyForm" class="${sent?.kind === "notify" ? "hidden" : ""}">
-        <div class="grid2">
-          <div><label>${esc(t("product"))}</label>
-            <select name="productId"><option value="">${esc(t("notifyAny"))}</option>
-              ${producer.products.map((p) => `<option value="${p.id}">${esc(L(p.name))}${p.availability === "out" ? ` (${esc(t("out"))})` : ""}</option>`).join("")}
-            </select></div>
-          <div><label>${esc(t("reserveQty"))}</label>
-            <select name="quantity">${[0, 1, 2, 3, 4, 5, 10].map((n) => `<option value="${n}">${n ? n : esc(t("reserveNone"))}</option>`).join("")}</select></div>
-          <div><label>${esc(t("contact"))}</label><input name="contact" required autocomplete="tel" value="${esc(account?.lastContact ?? "")}" /></div>
-        </div>
-        <label class="row consent"><input type="checkbox" name="consent" required style="width:auto" /> ${esc(t("notifyConsent"))}</label>
-        <p><button>${esc(t("notifySubmit"))}</button></p>
-      </form>
-    </section>
-
-    <div class="action-bar" role="navigation" aria-label="${esc(t("contactProducer"))}">
-      <a class="btn" href="#order">${esc(t("orderAgain"))}</a>
-      ${producer.whatsapp ? `<a class="btn green" target="_blank" rel="noopener" href="https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(`${L(producer.name)} – The Living Card`)}">WhatsApp</a>` : ""}
-      <a class="btn ghost" href="#chat">${esc(t("arAsk"))}</a>
-    </div>
-  `;
-  const heroArt = document.getElementById("heroArt");
-  if (heroArt) drawPatternStrip(heroArt, producer.slug);
-  renderLog();
+    <div class="action-bar">
+      <a class="btn" href="#products">${esc(t("order"))}</a>
+      <button type="button" class="ghost" id="askBtn">${esc(t("arAsk"))}</button>
+      ${producer.whatsapp ? `<a class="btn green" target="_blank" rel="noopener" href="${waLink()}">WhatsApp</a>` : ""}
+    </div>`;
+  if ($("heroArt")) drawPatternStrip($("heroArt"), producer.slug);
   wire();
 }
 
-// Shown in place of the order / notify form after sending, with clear ways to carry on.
-function sentPanel(s, wa = "") {
-  const fill = (k) =>
-    t(k).replace("{name}", L(producer.name)).replace("{contact}", s.contact).replace("{qty}", s.qty).replace("{product}", s.product || t("notifyAny"));
-  const isOrder = s.kind === "order";
-  const title = isOrder ? "sentTitle" : s.qty ? "reserveSentTitle" : "notifySentTitle";
-  return `<div class="sent-panel" role="status" tabindex="-1" id="sentPanel">
-      <div class="sent-check" aria-hidden="true">✓</div>
-      <h3>${esc(fill(title))}</h3>
-      <p>${esc(fill(isOrder ? "sentNext" : "notifySentNext"))}</p>
-      ${isOrder && wa ? `<p class="small muted">${esc(t("sentWhatsapp"))}</p>` : ""}
-      <div class="row">
-        <a class="btn" href="#products" data-reset>${esc(t("backToProducts"))}</a>
-        ${isOrder && wa ? wa : ""}
-        ${account ? `<a class="btn ghost" href="/account">${esc(t("trackOrders"))}</a>` : `<a class="btn ghost" href="/account?next=${encodeURIComponent(location.pathname)}">${esc(t("signInToTrack"))}</a>`}
-        <button type="button" class="ghost" data-reset>${esc(t("sendAnother"))}</button>
-      </div>
-    </div>`;
+// ---------- Order sheet: one short form, for now or for the next harvest ----------
+function openOrder(productId) {
+  const product = producer.products.find((p) => p.id === productId) ?? null;
+  sheet = { product, kind: product && product.availability !== "out" ? "order" : "reserve", contact: sheet.contact || account?.lastContact || "", sent: null };
+  renderSheet();
+  if (!$("orderSheet").open) $("orderSheet").showModal();
 }
 
-function showSent(kind, contact, extra = {}) {
-  sent = { kind, contact, ...extra };
-  render();
-  const panel = document.getElementById("sentPanel");
-  panel?.scrollIntoView({ behavior: "smooth", block: "center" });
-  panel?.focus({ preventScroll: true });
+const sheetHead = (title) =>
+  `<div class="sheet-head"><h2 tabindex="-1">${title}</h2><button type="button" class="ghost small" data-close aria-label="${esc(t("close"))}">✕</button></div>`;
+
+function renderSheet() {
+  const { product: p, kind, sent } = sheet;
+  const box = $("orderSheet");
+  if (sent) {
+    const fill = (k) => esc(t(k).replace("{name}", L(producer.name)).replace("{contact}", sent.contact).replace("{qty}", sent.qty).replace("{product}", p ? L(p.name) : t("notifyAny")));
+    const order = kind === "order";
+    box.innerHTML = `${sheetHead(fill(order ? "sentTitle" : sent.qty ? "reserveSentTitle" : "notifySentTitle"))}
+      <div class="sent-panel" role="status"><span class="sent-check" aria-hidden="true">✓</span><p>${fill(order ? "sentNext" : "notifySentNext")}</p></div>
+      ${account
+        ? `<a class="btn big wide-btn" href="/account">${esc(t("trackOrders"))}</a>`
+        : `<div class="ask-account"><b>${esc(t("trackTitle"))}</b><p class="small muted">${esc(t("trackLead"))}</p>
+           <a class="btn big wide-btn" href="${signupLink(false)}">${esc(t("createAccount"))}</a></div>`}
+      <button type="button" class="ghost wide-btn" data-close>${esc(t(account ? "backToProducts" : "noThanks"))}</button>
+      ${order && producer.whatsapp ? `<p class="center small"><a href="${waLink()}" target="_blank" rel="noopener">${esc(t("sentWhatsapp"))}</a></p>` : ""}`;
+  } else {
+    const canOrder = p && p.availability !== "out";
+    box.innerHTML = `${sheetHead(esc(t(kind === "order" ? "order" : "reserve")))}
+      ${p ? `<div class="sheet-prod">${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}<div><b>${esc(L(p.name))}</b><div class="price">${priceText(p)}</div></div></div>` : ""}
+      ${canOrder ? `<div class="seg">
+        <button type="button" data-kind="order" aria-pressed="${kind === "order"}">${esc(t("kindNow"))}</button>
+        <button type="button" data-kind="reserve" aria-pressed="${kind === "reserve"}">${esc(t("kindNext"))}</button></div>` : ""}
+      <form id="sheetForm">
+        ${p ? `<label for="qty">${esc(t("quantity"))}</label>
+          ${kind === "order"
+            ? `<div class="stepper"><button type="button" class="ghost" data-step="-1" aria-label="−1">−</button>
+               <input id="qty" name="quantity" type="number" inputmode="numeric" min="1" max="999" value="1" required />
+               <button type="button" class="ghost" data-step="1" aria-label="+1">+</button></div>`
+            : `<select id="qty" name="quantity">${[0, 1, 2, 3, 4, 5, 10].map((n) => `<option value="${n}">${n || esc(t("reserveNone"))}</option>`).join("")}</select>`}` : ""}
+        <label for="contact">${esc(t("contact"))}</label>
+        <input id="contact" name="contact" required maxlength="100" value="${esc(sheet.contact)}" />
+        ${kind === "order"
+          ? `<details class="more"><summary>${esc(t("addNote"))}</summary>
+               <label for="cname">${esc(t("yourName"))}</label><input id="cname" name="customerName" maxlength="100" autocomplete="name" value="${esc(account?.displayName ?? "")}" />
+               <label for="cmsg">${esc(t("message"))}</label><textarea id="cmsg" name="message" rows="2" maxlength="1000"></textarea></details>`
+          : `<label class="row consent"><input type="checkbox" name="consent" required /> <span>${esc(t("notifyConsent"))}</span></label>`}
+        <p class="form-err" role="alert"></p>
+        <button class="big wide-btn">${esc(t(kind === "order" ? "submit" : "notifySubmit"))}</button>
+        <p class="small muted center">${esc(t(kind === "order" ? "orderNote" : "notifyLead"))}</p>
+      </form>`;
+    box.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { sheet.contact = $("sheetForm").contact.value; sheet.kind = b.dataset.kind; renderSheet(); }));
+    box.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => { const q = $("qty"); q.value = Math.min(999, Math.max(1, (Number(q.value) || 1) + Number(b.dataset.step))); }));
+    $("sheetForm").onsubmit = submitSheet;
+  }
+  wireClose(box);
+}
+
+async function submitSheet(e) {
+  e.preventDefault();
+  const f = e.target;
+  const btn = f.querySelector("button.big");
+  const order = sheet.kind === "order";
+  const body = { slug, lang, visitorId: visitorId(), productId: sheet.product?.id ?? "", quantity: f.quantity?.value ?? 0, contact: f.contact.value };
+  btn.disabled = true;
+  try {
+    if (order) await api("/api/inquiries", { body: { ...body, src, type: "reorder", customerName: f.customerName.value, message: f.message.value } });
+    else await api("/api/subscriptions", { body: { ...body, consent: f.consent.checked } });
+    sheet.contact = f.contact.value;
+    sheet.sent = { contact: f.contact.value, qty: Number(body.quantity) };
+    renderSheet();
+    $("orderSheet").querySelector("h2").focus();
+  } catch (err) {
+    f.querySelector(".form-err").textContent = err.message;
+    btn.disabled = false;
+  }
+}
+
+function wireClose(box) {
+  box.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => box.close()));
+  box.onclick = (e) => { if (e.target === box) box.close(); }; // tap outside
+}
+
+// ---------- Chat sheet ----------
+function renderChat() {
+  const box = $("chatSheet");
+  box.innerHTML = `${sheetHead(esc(t("askTitle")))}
+    <div class="chat-log" id="log" aria-live="polite"></div>
+    <div class="suggest" id="suggest">${t("suggestions").map((s) => `<button type="button">${esc(s)}</button>`).join("")}</div>
+    <form class="ask-form" id="askForm">
+      <input id="q" autocomplete="off" aria-label="${esc(t("askPlaceholder"))}" placeholder="${esc(t("askPlaceholder"))}" />
+      <button type="button" class="ghost" id="mic" aria-label="${esc(t("speakLabel"))}">${t("speak")}</button>
+      <button>${esc(t("send"))}</button>
+    </form>`;
+  wireClose(box);
+  wireChat();
+  renderLog();
+}
+
+function openChat() {
+  renderChat();
+  if (!$("chatSheet").open) $("chatSheet").showModal();
 }
 
 function renderLog() {
@@ -268,16 +289,20 @@ function renderLog() {
         html += `<form class="handover" data-handover="${i}">
           <div class="small">${esc(t("handoverPrompt"))}</div>
           <div class="row" style="margin-top:.4rem">
-            <input name="contact" placeholder="${esc(t("handoverContact"))}" style="flex:1;width:auto" />
+            <input name="contact" required placeholder="${esc(t("handoverContact"))}" style="flex:1;width:auto" />
             <button class="small">${esc(t("handoverSend"))}</button>
           </div></form>`;
       }
       if (m.handedOver) html += `<div class="handover small">${esc(t("handoverDone"))}</div>`;
+      if (m.products?.length) {
+        html += `<div class="suggest">${m.products.map((p) => `<button type="button" data-chat-order="${p.id}">${esc(t(p.availability === "out" ? "reserve" : "order"))}: ${esc(L(p.name))}</button>`).join("")}</div>`;
+      }
       return html;
     })
     .join("");
   log.scrollTop = log.scrollHeight;
-  document.getElementById("suggest").classList.toggle("hidden", chat.length > 0);
+  log.querySelectorAll("[data-chat-order]").forEach((b) => (b.onclick = () => { $("chatSheet").close(); openOrder(b.dataset.chatOrder); }));
+  $("suggest").classList.toggle("hidden", chat.length > 0);
 }
 
 async function sendQuestion(text) {
@@ -289,12 +314,10 @@ async function sendQuestion(text) {
   try {
     const history = chat.slice(0, -1).map(({ role, content }) => ({ role, content }));
     const r = await api("/api/assistant", { body: { slug, lang, messages: history } });
-    chat[chat.length - 1] = { role: "assistant", content: r.answer, mode: r.mode, needs_human: r.needs_human, question: text };
-    if (r.recommended_product_ids?.length) {
-      recommended = new Set(r.recommended_product_ids);
-      render(); // re-render to highlight suggested products; chat state lives in `chat`
-      return;
-    }
+    chat[chat.length - 1] = {
+      role: "assistant", content: r.answer, mode: r.mode, needs_human: r.needs_human, question: text,
+      products: producer.products.filter((p) => r.recommended_product_ids?.includes(p.id)),
+    };
   } catch (e) {
     chat[chat.length - 1] = { role: "assistant", content: e.message, needs_human: true, question: text };
   }
@@ -328,41 +351,15 @@ function wire() {
       toast(t("linkCopied"));
     } catch {}
   };
-  // Leaving a confirmation: show the form again (and follow the link, if any).
-  document.querySelectorAll("[data-reset]").forEach((b) => {
-    b.addEventListener("click", () => {
-      const back = b.getAttribute("href");
-      sent = null;
-      render();
-      if (back) document.querySelector(back)?.scrollIntoView({ behavior: "smooth" });
-    });
-  });
   const signBtn = document.getElementById("signBtn");
   if (signBtn) signBtn.onclick = () => { useSign = !useSign; render(); };
 
-  // "Notify me": out-of-stock buttons jump to the form with the product picked.
-  document.querySelectorAll("[data-notify]").forEach((b) => {
-    b.onclick = () => {
-      const f = document.getElementById("notifyForm");
-      f.productId.value = b.dataset.notify;
-      document.getElementById("notify").scrollIntoView({ behavior: "smooth" });
-      f.contact.focus({ preventScroll: true });
-    };
-  });
-  document.getElementById("notifyForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    try {
-      await api("/api/subscriptions", {
-        body: { slug, productId: f.productId.value, quantity: f.quantity.value, contact: f.contact.value, consent: f.consent.checked, lang },
-      });
-      const prod = producer.products.find((p) => p.id === f.productId.value);
-      showSent("notify", f.contact.value, { qty: Number(f.quantity.value), product: prod ? L(prod.name) : "" });
-    } catch (err) {
-      toast(err.message);
-    }
-  };
+  document.querySelectorAll("[data-order]").forEach((b) => (b.onclick = () => openOrder(b.dataset.order)));
+  $("anyBtn").onclick = () => openOrder(null);
+  $("askBtn").onclick = openChat;
+}
 
+function wireChat() {
   document.getElementById("askForm").onsubmit = (e) => {
     e.preventDefault();
     const q = document.getElementById("q");
@@ -377,41 +374,13 @@ function wire() {
     e.preventDefault();
     const i = Number(e.target.dataset.handover);
     const m = chat[i];
-    await api("/api/handovers", { body: { slug, lang, question: m.question, contact: e.target.contact.value } });
-    m.handedOver = true;
-    renderLog();
-  };
-
-  document.querySelectorAll("[data-order]").forEach((b) => {
-    b.onclick = () => {
-      const f = document.getElementById("orderForm");
-      f.productId.value = b.dataset.order;
-      document.getElementById("order").scrollIntoView({ behavior: "smooth" });
-      f.contact.focus({ preventScroll: true });
-    };
-  });
-
-  document.getElementById("orderForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target;
     try {
-      await api("/api/inquiries", {
-        body: {
-          slug,
-          src,
-          type: f.productId.value ? "reorder" : "question",
-          productId: f.productId.value,
-          quantity: f.quantity.value,
-          customerName: f.customerName.value,
-          contact: f.contact.value,
-          message: f.message.value,
-          lang,
-        },
-      });
-      showSent("order", f.contact.value);
+      await api("/api/handovers", { body: { slug, lang, question: m.question, contact: e.target.contact.value } });
+      m.handedOver = true;
     } catch (err) {
-      toast(err.message);
+      chat.push({ role: "assistant", content: err.message });
     }
+    renderLog();
   };
 
   // Voice questions (browser speech recognition), typing stays as fallback.
@@ -444,10 +413,12 @@ document.getElementById("langBtn").onclick = () => {
     return;
   }
   account = (await api("/api/users/me").catch(() => ({}))).user ?? null;
-  // Coming back from the AR view counts as the same visit (AR already logged a scan).
-  if (new URLSearchParams(location.search).get("from") !== "ar") {
+  // Coming back from the AR view or from signing in counts as the same visit.
+  if (!["ar", "account"].includes(new URLSearchParams(location.search).get("from"))) {
     visit = await api("/api/scan", { body: { slug, src, visitorId: visitorId() } }).catch(() => null);
   }
   render();
-  if (location.hash) document.querySelector(location.hash)?.scrollIntoView({ behavior: "smooth" });
+  // Links from the AR view and older shared links.
+  if (location.hash === "#chat") openChat();
+  else if (["#order", "#notify", "#products"].includes(location.hash)) $("products").scrollIntoView({ behavior: "smooth" });
 })();
