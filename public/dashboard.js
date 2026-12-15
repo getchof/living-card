@@ -1,5 +1,5 @@
-import { api, esc, toast } from "/common.js";
-import { t, dashLang } from "/dash-i18n.js";
+import { api, esc, getLang, setLang, toast } from "/common.js";
+import { t, dashLang, setDashLang } from "/dash-i18n.js";
 
 let producers = [];
 let connectors = [];
@@ -55,7 +55,7 @@ async function uploadMedia(p, kind, blob, type, productId) {
     body: blob,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || t("uploadFailed"));
+  if (!res.ok) throw new Error(data.error && dashLang() === "en" ? data.error : t("uploadFailed"));
   return data;
 }
 
@@ -361,9 +361,8 @@ async function ordersTab() {
 // ---------- Form fields ----------
 const input = (name, label, value = "", attrs = "") => `<label>${t(label)}<input name="${name}" value="${esc(value)}" ${attrs} /></label>`;
 const area = (name, label, value = "", attrs = 'rows="3"') => `<label>${t(label)}<textarea name="${name}" ${attrs}>${esc(value)}</textarea></label>`;
-const catLabel = (v) => (typeof v === "string" ? v : L(v));
 const catOptions = (cats, sel) =>
-  `<option value="">${t("catAuto")}</option>` + Object.entries(cats).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(catLabel(v))}</option>`).join("");
+  `<option value="">${t("catAuto")}</option>` + Object.entries(cats).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(L(v))}</option>`).join("");
 
 // The same fields everywhere: checking a spoken draft, typing a new product, editing one.
 function productFields(cats, x = {}, note = "") {
@@ -750,6 +749,13 @@ $("logout").onclick = async () => {
   await Promise.all([api("/api/logout", { body: {} }), api("/api/users/logout", { body: {} })]);
   location.href = isStaff ? "/login" : "/account";
 };
+$("langBtn").onclick = () => {
+  if ($("snapText")) snap.transcript = $("snapText").value;
+  setDashLang(dashLang() === "ar" ? "en" : "ar");
+  labels();
+  fillPicker();
+  show(tab);
+};
 // Simple mode: larger text and buttons, optional sections hidden.
 function applySimple(on) {
   document.body.classList.toggle("simple", on);
@@ -759,8 +765,12 @@ function applySimple(on) {
 $("simpleBtn").onclick = () => applySimple(!document.body.classList.contains("simple"));
 applySimple(Boolean(localStorage.getItem("lc_simple")));
 
+setDashLang(getLang());
 const session = await api("/api/me");
 function labels() {
+  setLang(dashLang()); // remembers the choice and sets the page direction
+  document.title = `${isStaff ? t("dashStaff") : t("dashFor")} · The Living Card`;
+  $("langBtn").textContent = dashLang() === "ar" ? "English" : "العربية";
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
   $("who").textContent = isStaff ? t("dashStaff") : `${t("dashFor")} · @${session.username}`;
 }

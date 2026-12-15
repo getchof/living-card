@@ -330,7 +330,7 @@ app.get("/api/admin/price-guide/:slug", requireAccess, h(async (req, res) => {
   if (!producer) return;
   res.json({
     minPeers: MIN_PEERS,
-    categories: Object.fromEntries(Object.entries(CATEGORIES).map(([k, v]) => [k, v.en])),
+    categories: Object.fromEntries(Object.entries(CATEGORIES).map(([k, { en, ar }]) => [k, { en, ar }])),
     guide: priceGuide(await db.all("products"), producer.id),
   });
 }));

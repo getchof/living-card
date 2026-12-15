@@ -393,6 +393,9 @@ body:has(dialog[open]) { overflow: hidden; }
 .sec progress { width: 100%; }
 .snap-btn { position: relative; }
 
+/* Arabic: letters join, so no extra spacing; numbers and contacts keep their own direction */
+[dir="rtl"] .eyebrow, [dir="rtl"] .brand { letter-spacing: 0; }
+
 /* ---------- Small screens ---------- */
 .toast { width: max-content; max-width: calc(100vw - 2rem); }
 .sheet .wide-btn { margin-top: .7rem; }
@@ -403,5 +406,8 @@ body:has(dialog[open]) { overflow: hidden; }
   .topbar .brand { line-height: 1.2; }
   .topbar .brand small { display: block; margin: 0; font-size: .75rem; }
   .topbar button, .topbar .btn, body.simple .topbar button { padding: .45rem .65rem; font-size: .8rem; white-space: nowrap; }
+  .topbar.wraps, .topbar.wraps .row { flex-wrap: wrap; }
+  /* Phones: "Aa" alone, but screen readers still get the full label */
+  #simpleBtn .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   body.simple .dash-tabs button { padding: .85rem .35rem; font-size: .95rem; }
 }
