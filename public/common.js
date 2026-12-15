@@ -226,7 +226,7 @@ export async function api(path, opts = {}) {
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-export function toast(msg) {
+export function toast(msg, ms = 2600) {
   let el = document.querySelector(".toast");
   if (!el) {
     el = document.createElement("div");
@@ -236,5 +236,5 @@ export function toast(msg) {
   el.textContent = msg;
   el.style.display = "block";
   clearTimeout(el._t);
-  el._t = setTimeout(() => (el.style.display = "none"), 2600);
+  el._t = setTimeout(() => (el.style.display = "none"), ms);
 }

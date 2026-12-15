@@ -307,7 +307,7 @@ async function snapTab() {
     <div class="card snap">
       <div class="row"><h2 class="grow" style="margin:0">🎤📷 Speak &amp; Snap</h2>
         <select id="snapProducer" style="width:auto" aria-label="Producer">${producers.map((x) => `<option value="${x.id}" ${x.id === current ? "selected" : ""}>${esc(x.name.en)}</option>`).join("")}</select></div>
-      <p class="muted">Add a product without typing: take a photo, then <b>say</b> what it is, how big, and the price. We write the listing in Arabic and English, and you check it before it goes live. Made for People of Determination, elders and anyone who prefers talking to typing.</p>
+      <p class="muted">Add a product without typing: take a photo, <b>say</b> what it is, how big and the price, or do both (both gives the best listing). Typing in the box works too. We write the listing in Arabic and English, and you check it before it goes live. Made for People of Determination, elders and anyone who prefers talking to typing.</p>
 
       <div class="snap-steps">
         <label class="snap-btn" for="snapPhoto">
@@ -368,7 +368,15 @@ async function snapTab() {
     snapTab();
   }));
   const mic = document.getElementById("snapMic");
-  if (SR && mic) mic.onclick = () => {
+  const MIC_ERRORS = {
+    network: "Voice typing couldn't reach the speech service. Use Google Chrome (or Safari on iPhone) with internet, or type in the box below.",
+    "not-allowed": "Microphone blocked. Allow the microphone for this site (the 🔒 icon in the address bar), or type below.",
+    "service-not-allowed": "Voice typing isn't available in this browser. Use Google Chrome, or type below.",
+    "no-speech": "I didn't hear anything. Tap and talk again, a little closer to the phone.",
+    "audio-capture": "No microphone found. Type in the box below instead.",
+    "language-not-supported": "This language isn't supported for voice here. Try the other language, or type below.",
+  };
+  const listen = () => {
     const rec = new SR();
     rec.lang = snap.lang === "ar" ? "ar-AE" : "en-US";
     rec.interimResults = true;
@@ -378,11 +386,20 @@ async function snapTab() {
     mic.textContent = "Listening… tap to stop";
     document.getElementById("micIco").classList.add("listening");
     rec.onresult = (ev) => { box.value = before + [...ev.results].map((r) => r[0].transcript).join(" "); };
-    rec.onend = () => { mic.textContent = "Tap to talk again"; document.getElementById("micIco")?.classList.remove("listening"); };
-    rec.onerror = (ev) => toast(`Microphone: ${ev.error}`);
+    rec.onend = () => {
+      mic.textContent = "Tap to talk again";
+      document.getElementById("micIco")?.classList.remove("listening");
+      mic.onclick = listen;
+    };
+    rec.onerror = (ev) => {
+      if (ev.error === "aborted") return;
+      toast(MIC_ERRORS[ev.error] || `Microphone problem (${ev.error}). You can type in the box below.`, 7000);
+      if (ev.error !== "no-speech") box.focus();
+    };
     mic.onclick = () => rec.stop();
-    rec.start();
+    try { rec.start(); } catch { rec.onend(); }
   };
+  if (SR && mic) mic.onclick = listen;
   document.getElementById("snapGo").onclick = async (e) => {
     snap.transcript = document.getElementById("snapText").value.trim();
     if (!snap.transcript && !snap.photo) return toast("Take a photo or say something first");
