@@ -143,14 +143,11 @@ function render() {
         ${accountLine()}
         <div class="row tools">
           <button type="button" class="link" id="shareBtn">↗ ${esc(t("share"))}</button>
-          <details class="a11y">
-            <summary>${esc(t("a11yBar"))}</summary>
-            <div class="a11y-bar">
-              <button class="ghost small" id="readBtn" aria-pressed="${reading}">${esc(t(reading ? "stopReading" : "readAloud"))}</button>
-              <button class="ghost small" id="largeBtn" aria-pressed="${a11y.large}">${esc(t("largeText"))}</button>
-              <button class="ghost small" id="contrastBtn" aria-pressed="${a11y.contrast}">${esc(t("contrast"))}</button>
-            </div>
-          </details>
+        </div>
+        <div class="a11y-bar" role="group" aria-label="${esc(t("a11yBar"))}">
+          <button class="ghost" id="readBtn" aria-pressed="${reading}">${esc(t(reading ? "stopReading" : "readAloud"))}</button>
+          <button class="ghost" id="largeBtn" aria-pressed="${a11y.large}">${esc(t("largeText"))}</button>
+          <button class="ghost" id="contrastBtn" aria-pressed="${a11y.contrast}">${esc(t("contrast"))}</button>
         </div>
       </div>
     </section>
