@@ -69,7 +69,9 @@ The dashboard password is `ADMIN_PASSWORD`. Until you set it, the dev default is
 
 ## What has been tested
 
-Tested end to end in headless Chrome:
+**Automated tests:** `npm test` starts the server on temporary data and checks access control (a producer account can't see or change another producer's data), logins, the order and reservation flows, and the offline assistant. It needs no API keys.
+
+Checked during development in headless Chrome (those scripts are not in this repository):
 
 - Login and the redirect to the login page
 - Saving subtitles
@@ -79,9 +81,9 @@ Tested end to end in headless Chrome:
 - Video upload
 - **AR tracking with a simulated camera showing the printed card:** `targetFound` fires, the video plays on the card, and captions show
 
-The Gemini and Grok requests were checked against mock APIs, including request shape, JSON parsing, and falling back from one provider to the next. **They have not been run against the live APIs.** Set `GEMINI_API_KEY` and ask one question to confirm. The server log shows which provider answered or why one failed.
+**AI:** Gemini answers on the live site, in English and Arabic. The free tier is sometimes busy; the app then answers offline from the approved facts, or hands the question to a person. The Grok backup has only been checked against a mock API. The server log shows which provider answered or why one failed.
 
-**Before the demo, test on real phones:** iPhone Safari and Android Chrome, under festival-like lighting, with the actual printed card.
+**Phones:** AR was tested with a printed card on an iPhone and an Honor Android phone. Before the demo, test again under festival-like lighting.
 
 ## Deploy
 

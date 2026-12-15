@@ -1,0 +1,165 @@
+// Runs the real server on temporary data (no API keys, database or Blob) and
+// checks who can see and change what.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+
+const STAFF_PASSWORD = "test-staff-password";
+const VICTIM = "sample-date-farm";
+let base, server, dataDir;
+let staff, producer, visitor; // session cookies
+let own; // the producer account's slug
+let productId, inquiryId, handoverId, subscriptionId; // all belong to VICTIM
+
+const freePort = () =>
+  new Promise((resolve) => {
+    const s = net.createServer().listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+
+async function call(method, url, { cookie, body } = {}) {
+  const res = await fetch(base + url, {
+    method,
+    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let data = text;
+  try { data = JSON.parse(text); } catch {}
+  return { status: res.status, data, cookie: res.headers.get("set-cookie")?.split(";")[0] };
+}
+
+async function ok(method, url, options) {
+  const r = await call(method, url, options);
+  assert.ok(r.status < 300, `${method} ${url} → ${r.status} ${JSON.stringify(r.data)}`);
+  return r;
+}
+
+before(async () => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "living-card-test-"));
+  const port = await freePort();
+  base = `http://127.0.0.1:${port}`;
+  const env = { ...process.env, PORT: String(port), DATA_DIR: dataDir, ADMIN_PASSWORD: STAFF_PASSWORD };
+  for (const k of ["DATABASE_URL", "BLOB_READ_WRITE_TOKEN", "GEMINI_API_KEY", "XAI_API_KEY", "VERCEL", "SESSION_SECRET", "PUBLIC_BASE_URL"]) delete env[k];
+  let log = "";
+  server = spawn(process.execPath, ["server.js"], { cwd: path.resolve(import.meta.dirname, ".."), env });
+  server.stdout.on("data", (d) => (log += d));
+  server.stderr.on("data", (d) => (log += d));
+  for (let i = 0; ; i++) {
+    if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break;
+    if (i > 100 || server.exitCode !== null) throw new Error(`Server did not start:\n${log}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+
+  staff = (await ok("POST", "/api/login", { body: { password: STAFF_PASSWORD } })).cookie;
+  producer = (await ok("POST", "/api/users/signup-producer", { body: { username: "maker", password: "secret123", producerName: "Test Maker" } })).cookie;
+  visitor = (await ok("POST", "/api/users/signup", { body: { username: "guest", password: "secret123" } })).cookie;
+  own = (await ok("GET", "/api/admin/producers-list", { cookie: producer })).data[0].slug;
+
+  productId = (await ok("GET", `/api/producers/${VICTIM}`)).data.products[0].id;
+  inquiryId = (await ok("POST", "/api/inquiries", { cookie: visitor, body: { slug: VICTIM, contact: "guest@example.com", productId, quantity: 2 } })).data.id;
+  handoverId = (await ok("POST", "/api/handovers", { body: { slug: VICTIM, question: "Do you ship to Germany?" } })).data.id;
+  subscriptionId = (await ok("POST", "/api/subscriptions", { body: { slug: VICTIM, contact: "guest@example.com", consent: true, quantity: 3 } })).data.id;
+});
+
+after(async () => {
+  if (server && server.exitCode === null) {
+    const exited = new Promise((r) => server.once("exit", r));
+    server.kill();
+    await exited;
+  }
+  if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+const protectedRoutes = () => [
+  ["GET", "/api/inquiries"],
+  ["GET", "/api/handovers"],
+  ["GET", "/api/admin/subscriptions"],
+  ["GET", "/api/admin/producers-list"],
+  ["GET", "/api/analytics"],
+  ["GET", "/api/connectors"],
+  ...foreignRoutes(),
+];
+
+// Every route that reads or changes one producer's private data, aimed at VICTIM.
+const foreignRoutes = () => [
+  ["GET", `/api/admin/producers/${VICTIM}`],
+  ["GET", `/api/admin/price-guide/${VICTIM}`],
+  ["PATCH", `/api/producers/${VICTIM}`, { tagline: "hacked" }],
+  ["POST", `/api/producers/${VICTIM}/media`, { kind: "video", url: "https://x.public.blob.vercel-storage.com/a.mp4" }],
+  ["POST", `/api/producers/${VICTIM}/upload/video`, { a: 1 }],
+  ["POST", `/api/producers/${VICTIM}/products`, { name: "hacked" }],
+  ["POST", `/api/admin/listing-draft/${VICTIM}`, { transcript: "hacked" }],
+  ["PATCH", `/api/products/${productId}`, { price: 1 }],
+  ["POST", `/api/products/${productId}/media`, { url: "https://x.public.blob.vercel-storage.com/a.png" }],
+  ["POST", `/api/products/${productId}/upload`, { a: 1 }],
+  ["DELETE", `/api/products/${productId}`],
+  ["PATCH", `/api/inquiries/${inquiryId}`, { status: "closed" }],
+  ["PATCH", `/api/handovers/${handoverId}`, { reply: "hacked", addToFacts: true }],
+  ["PATCH", `/api/admin/subscriptions/${subscriptionId}`, { status: "notified" }],
+  ["DELETE", `/api/admin/subscriptions/${subscriptionId}`],
+];
+
+async function expectAll(t, routes, cookie, status) {
+  for (const [method, url, body] of routes) {
+    await t.test(`${method} ${url} → ${status}`, async () => {
+      assert.equal((await call(method, url, { cookie, body })).status, status);
+    });
+  }
+}
+
+test("signed-out visitors can't use dashboard routes", (t) => expectAll(t, protectedRoutes(), undefined, 401));
+test("visitor accounts can't use dashboard routes", (t) => expectAll(t, protectedRoutes(), visitor, 401));
+test("a producer can't read or change another producer's data", (t) => expectAll(t, foreignRoutes(), producer, 403));
+
+test("a producer's lists contain only their own data", async () => {
+  for (const url of ["/api/inquiries", "/api/handovers", "/api/admin/subscriptions"]) {
+    assert.deepEqual((await ok("GET", url, { cookie: producer })).data, [], url);
+  }
+  assert.deepEqual((await ok("GET", "/api/admin/producers-list", { cookie: producer })).data.map((p) => p.slug), [own]);
+  assert.equal((await ok("GET", "/api/analytics", { cookie: producer })).data.length, 1);
+});
+
+test("a producer can manage their own products", async () => {
+  const p = (await ok("POST", `/api/producers/${own}/products`, { cookie: producer, body: { name: "Honey", price: 50 } })).data;
+  assert.equal((await ok("PATCH", `/api/products/${p.id}`, { cookie: producer, body: { price: 60 } })).data.price, 60);
+  await ok("DELETE", `/api/products/${p.id}`, { cookie: producer });
+});
+
+test("only staff can register producers or change their public listing", async () => {
+  assert.equal((await call("POST", "/api/producers", { cookie: producer, body: { name: "X" } })).status, 401);
+  assert.equal((await call("PATCH", `/api/producers/${own}`, { cookie: producer, body: { approved: true } })).status, 403);
+  await ok("PATCH", `/api/producers/${own}`, { cookie: staff, body: { approved: false } });
+  assert.ok(!(await ok("GET", "/api/producers")).data.some((p) => p.slug === own));
+});
+
+test("wrong passwords and forged cookies are refused", async () => {
+  assert.equal((await call("POST", "/api/login", { body: { password: "nope" } })).status, 401);
+  assert.equal((await call("POST", "/api/users/login", { body: { username: "maker", password: "nope" } })).status, 401);
+  assert.equal((await call("GET", "/api/inquiries", { cookie: `lc_session=${Math.floor(Date.now() / 1000) + 9999}.forged` })).status, 401);
+});
+
+test("orders and reservations reach staff, and need contact details and consent", async () => {
+  const order = (await ok("GET", "/api/inquiries", { cookie: staff })).data.find((i) => i.id === inquiryId);
+  assert.equal(order.quantity, 2);
+  assert.equal(order.status, "new");
+  assert.equal((await ok("GET", "/api/admin/subscriptions", { cookie: staff })).data.find((s) => s.id === subscriptionId).quantity, 3);
+  assert.equal((await call("POST", "/api/inquiries", { body: { slug: VICTIM } })).status, 400);
+  assert.equal((await call("POST", "/api/subscriptions", { body: { slug: VICTIM, contact: "a@example.com" } })).status, 400);
+});
+
+test("a Connector's answer teaches the assistant", async () => {
+  const messages = [{ role: "user", content: "Do you ship to Germany?" }];
+  const askIt = async () => (await ok("POST", "/api/assistant", { body: { slug: VICTIM, messages } })).data;
+  assert.equal((await askIt()).needs_human, true);
+  await ok("PATCH", `/api/handovers/${handoverId}`, { cookie: staff, body: { reply: "Not yet, UAE only.", status: "answered", addToFacts: true } });
+  const r = await askIt();
+  assert.equal(r.needs_human, false);
+  assert.match(r.answer, /Not yet, UAE only/);
+});
