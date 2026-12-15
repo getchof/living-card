@@ -2,7 +2,7 @@
 
 **Demo video (2 min):** https://youtu.be/2C1i080kH6A
 
-**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · dashboard: `/dashboard` (staff password shared with the judges privately)
+**Live demo:** https://living-card-sable.vercel.app · sample producer: https://living-card-sable.vercel.app/p/sample-date-farm · staff dashboard: `/login` (staff password shared with the judges privately)
 
 A QR + AR + AI community commerce platform for Al Dhafra producers.
 
@@ -61,7 +61,7 @@ Producers can also do this themselves: the dashboard home shows a 3-step checkli
 - **AR:** MindAR + A-Frame image tracking of the printed card front. The video is overlaid on the card with captions in the chosen language, plus a tap-for-sound button and an info panel with *Order again* / *Ask a question*. If the camera is blocked or unsupported, a fallback links to the regular page.
 - **AI:** Google Gemini (`gemini-3.5-flash-lite`, free tier available; change with `GEMINI_MODEL`) first, then xAI Grok as a backup, then offline keyword matching. Each step is tried only if the one before is missing or fails, and offline answers are labelled as such. Answers are structured JSON. The assistant only uses the producer's approved facts and recommends in-stock products. You can change the order with `AI_PROVIDERS` and the models with `GEMINI_MODEL` / `GROK_MODEL`.
 - **Voice questions** through browser speech recognition, with typing as the fallback.
-- **Human handover:** unanswered questions go to the Connector inbox. Answering one can add it to the producer's approved facts, so the AI knows it next time.
+- **Human handover:** unanswered questions go to **Orders → Questions** on the dashboard. Answering one can add it to the producer's approved facts, so the AI knows it next time.
 - **Bilingual:** Arabic/English everywhere, including the producer and staff dashboard, with full RTL.
 - **No account needed to scan or order.** After an order, visitors can create an account, and what they did as a guest (cards, orders, reservations) moves into it.
 - **Dashboard in four tabs:** Home (setup checklist, what needs attention, visitor numbers), Orders (orders, reservations and questions), Products, and My page. Staff see every producer.

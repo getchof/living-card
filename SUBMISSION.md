@@ -11,7 +11,7 @@ A woven-pattern card that brings the maker to life, and helps Al Dhafra producer
 | **Try it as a visitor** | https://living-card-sable.vercel.app/p/sample-date-farm |
 | **Sign up as a visitor** | https://living-card-sable.vercel.app/account?mode=signup (or demo account `judge` / `dhafra2026`) |
 | **Sign up as a producer** | https://living-card-sable.vercel.app/account?mode=signup&role=producer → your own producer dashboard |
-| **Staff / Connector dashboard** | https://living-card-sable.vercel.app/dashboard (staff password: given in our submission form) |
+| **Staff / Connector dashboard** | https://living-card-sable.vercel.app/login (staff password: given in our submission form) |
 | **GitHub repository** | https://github.com/getchof/living-card |
 | **Team** | _[team name and members]_ |
 | **Track** | _[track]_ |
@@ -52,14 +52,14 @@ The live site has a sample date farm and a sample **Sadu weaver** (https://livin
 
 - **As a visitor:** scan and order without an account. If you want to follow your orders, sign up with only a username and password (no email), and what you did as a guest moves into your account. Every card you scan is saved to **My Living Cards**, and **My account** shows your orders with their status ("Sent to producer" → "Producer contacted you" → "Completed") and your harvest waiting list.
 - **As a producer:** sign up with your farm or shop name, and you land in your own dashboard with a 3-step checklist: first product, story, card. It shows only your products, orders, waiting list and stats. Add a product with Speak & Snap, then open your visitor page. New producers appear on the public homepage straight away.
-- **Staff / Community Connectors** use the staff password (given in our submission form). They see all producers and can hide one from the public list if needed (moderation).
+- **Staff / Community Connectors** sign in at `/login` with the staff password (given in our submission form). They see all producers and can hide one from the public list if needed (moderation).
 
 Passwords are stored hashed (scrypt with salt). A producer account can never see or change another producer's data; automated access tests in the repository check this (`npm test`).
 
 ## Demo journey (about 3 minutes)
 
-1. Open the **dashboard** → **Speak & Snap**. Photograph a product, say *"Khalas from our farm in Liwa, one kilo box, 45 dirhams"*, and publish the bilingual listing.
-2. **Print Living Card** and hand it to a judge.
+1. Sign in at **/login** → **Products → + Add a product** → **Speak (Speak & Snap)**. Photograph a product, say *"Khalas from our farm in Liwa, one kilo box, 45 dirhams"*, and publish the bilingual listing.
+2. **My page → Your Living Card → Print my card**, and hand it to a judge.
 3. The judge **scans the QR**, sees the producer page, and taps **Bring the card to life**. The video plays on the card.
 4. The judge asks *"How should I store these dates?"* The AI answers from the producer's approved facts.
 5. The judge asks something the AI doesn't know. It goes to **Orders → Questions** on the dashboard, where a Connector answers and can add the answer to the producer's facts.
