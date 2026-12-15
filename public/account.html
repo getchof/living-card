@@ -19,51 +19,55 @@
   <main class="wrap wide" id="app"><p class="muted">Loading…</p></main>
 
   <script type="module">
-    import { api, esc, getLang, setLang, toast } from "/common.js";
+    import { api, esc, getLang, setLang, toast, visitorId } from "/common.js";
     import { drawCardFront } from "/cardart.js";
 
     const T = {
       en: {
         platform: "Dhafra Connect", lang: "العربية", signOut: "Sign out",
-        welcomeTitle: "Your Living Cards, all in one place",
-        welcomeLead: "Create a free account to keep every producer you meet, see your orders and get told when the next harvest is ready. Only a username and password, no email needed.",
+        welcomeLead: "Keep every producer you meet and follow your orders. No email needed.",
+        stepOf: "Step {n} of {m}", whoTitle: "Who are you?", asVisitorD: "I buy from producers", asProducerD: "I make or grow products",
+        shopTitle: "Your farm or shop", nameHint: "Write the name in one language or both.", needName: "Please write the name of your farm or shop.",
+        loginTitle: "Choose how you'll sign in", next: "Continue", back: "← Back", staff: "Staff & Connector sign-in",
         signIn: "Sign in", signUp: "Create account", username: "Username", password: "Password", displayName: "Your name (optional)",
         userHint: "3–24 letters or numbers", passHint: "At least 6 characters",
         haveAccount: "Already have an account?", noAccount: "New here?",
-        guest: "Or continue without an account →",
+        guest: "Continue without an account",
         hello: "Welcome, {name}", helloLead: "Every card you scan while signed in is saved here.",
         myCards: "My Living Cards", noCards: "You haven't scanned any cards yet. Pick a producer below or scan a card at the festival.",
         visits: "visits", lastVisit: "last visit", open: "Open", ar: "AR", remove: "Remove", available: "available", products: "products",
-        myOrders: "My orders", noOrders: "No orders yet. Tap “Order again” on a producer's page.",
+        myOrders: "My orders", noOrders: "No orders yet. Tap “Order” on a product.",
         status: { new: "Sent to producer", contacted: "Producer contacted you", closed: "Completed" },
-        myWaiting: "Waiting for the harvest", noWaiting: "Tap “Notify me” on a product to be told when it's back.",
+        myWaiting: "Waiting for the harvest", noWaiting: "Tap “Reserve next harvest” on a product to be told when it's ready.",
         waitStatus: { waiting: "Waiting", notified: "Producer told you" },
         discover: "Discover more producers", save: "☆ Save", saved: "Saved", anyProduct: "Any product",
         sample: "sample", pod: "Made by a Person of Determination",
-        iAm: "I am a…", asVisitor: "🛍️ Visitor / customer", asProducer: "🌴 Producer",
-        producerName: "Farm or shop name (English)", producerNameAr: "Name in Arabic (optional)", location: "Location",
+        asVisitor: "Visitor", asProducer: "Producer",
+        producerName: "Name in English", producerNameAr: "Name in Arabic", location: "Location",
         producerNote: "Your page and your listing on the homepage go live straight away.",
         producerDash: "Open my producer dashboard →",
       },
       ar: {
         platform: "ظفرة كونكت", lang: "English", signOut: "تسجيل الخروج",
-        welcomeTitle: "بطاقاتك الحية في مكان واحد",
-        welcomeLead: "أنشئ حساباً مجانياً لتحتفظ بكل منتج تتعرف عليه، وتتابع طلباتك، وتعرف موعد الحصاد القادم. اسم مستخدم وكلمة مرور فقط، دون بريد إلكتروني.",
+        welcomeLead: "احتفظ بكل منتج تتعرف عليه وتابع طلباتك. لا حاجة إلى بريد إلكتروني.",
+        stepOf: "الخطوة {n} من {m}", whoTitle: "من أنت؟", asVisitorD: "أشتري من المنتجين", asProducerD: "أصنع المنتجات أو أزرعها",
+        shopTitle: "مزرعتك أو متجرك", nameHint: "اكتب الاسم بلغة واحدة أو بكلتيهما.", needName: "يرجى كتابة اسم مزرعتك أو متجرك.",
+        loginTitle: "اختر بيانات الدخول", next: "متابعة", back: "→ رجوع", staff: "دخول الفريق والموصّلين",
         signIn: "تسجيل الدخول", signUp: "إنشاء حساب", username: "اسم المستخدم", password: "كلمة المرور", displayName: "اسمك (اختياري)",
         userHint: "من ٣ إلى ٢٤ حرفاً أو رقماً (بالإنجليزية)", passHint: "٦ أحرف على الأقل",
         haveAccount: "لديك حساب؟", noAccount: "جديد هنا؟",
-        guest: "أو تابع دون حساب ←",
+        guest: "المتابعة دون حساب",
         hello: "أهلاً، {name}", helloLead: "كل بطاقة تمسحها وأنت مسجّل الدخول تُحفظ هنا.",
         myCards: "بطاقاتي الحية", noCards: "لم تمسح أي بطاقة بعد. اختر منتجاً بالأسفل أو امسح بطاقة في المهرجان.",
         visits: "زيارات", lastVisit: "آخر زيارة", open: "فتح", ar: "واقع معزز", remove: "إزالة", available: "متوفر", products: "منتجات",
-        myOrders: "طلباتي", noOrders: "لا توجد طلبات بعد. اضغط «اطلب مرة أخرى» في صفحة المنتج.",
+        myOrders: "طلباتي", noOrders: "لا توجد طلبات بعد. اضغط «اطلب» على أي منتج.",
         status: { new: "أُرسل إلى المنتج", contacted: "تواصل معك المنتج", closed: "مكتمل" },
-        myWaiting: "بانتظار الحصاد", noWaiting: "اضغط «أبلغني» على منتج لتعرف عند توفره.",
+        myWaiting: "بانتظار الحصاد", noWaiting: "اضغط «احجز من الحصاد القادم» لتعرف عندما يصبح جاهزاً.",
         waitStatus: { waiting: "بالانتظار", notified: "أبلغك المنتج" },
         discover: "اكتشف منتجين آخرين", save: "☆ حفظ", saved: "محفوظ", anyProduct: "أي منتج",
         sample: "تجريبي", pod: "صُنع بيد أحد أصحاب الهمم",
-        iAm: "أنا…", asVisitor: "🛍️ زائر / مشترٍ", asProducer: "🌴 منتج",
-        producerName: "اسم المزرعة أو المتجر (بالإنجليزية)", producerNameAr: "الاسم بالعربية (اختياري)", location: "الموقع",
+        asVisitor: "زائر", asProducer: "منتج",
+        producerName: "الاسم بالإنجليزية", producerNameAr: "الاسم بالعربية", location: "الموقع",
         producerNote: "صفحتك وظهورك في الصفحة الرئيسية يعملان فوراً.",
         producerDash: "افتح لوحة المنتج الخاصة بي ←",
       },
@@ -76,6 +80,10 @@
     const L = (o) => o?.[lang] || o?.en || "";
     const when = (iso) => (iso ? new Date(iso).toLocaleDateString(lang === "ar" ? "ar-AE" : "en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
     const next = new URLSearchParams(location.search).get("next");
+    const safeNext = next && /^\/(?![\/\\])/.test(next) ? next : null; // only pages on this site
+    // A role in the link (home page buttons, a scanned card) skips the first question.
+    let step = new URLSearchParams(location.search).has("role") ? stepsForRole(role)[1] : "role";
+    function stepsForRole(r) { return r === "producer" ? ["role", "shop", "login"] : ["role", "login"]; }
 
     function chrome() {
       setLang(lang);
@@ -84,70 +92,103 @@
       document.getElementById("logoutBtn").classList.toggle("hidden", !data);
     }
 
+    // One question at a time: who are you → (producers) your shop → username and password.
+    const draft = { location: "Al Dhafra" };
+    const stepsFor = () => stepsForRole(role);
+    const field = (name, label, attrs = "", hint = "") => `
+      <label for="f-${name}">${esc(t(label))}</label>
+      <input id="f-${name}" name="${name}" value="${esc(draft[name] ?? "")}" ${attrs} />
+      ${hint ? `<div class="small muted">${esc(t(hint))}</div>` : ""}`;
+    const userField = (hint) => field("username", "username", `required autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" ${hint ? 'pattern="[A-Za-z0-9_.\\-]{3,24}"' : ""}`, hint);
+
     function authView() {
       const up = mode === "signup";
+      const steps = stepsFor();
+      if (!steps.includes(step)) step = "role";
+      const n = steps.indexOf(step) + 1;
+      const body = !up
+        ? `<h1>${esc(t("signIn"))}</h1>
+           <form id="authForm">
+             ${userField("")}
+             ${field("password", "password", 'type="password" required autocomplete="current-password" dir="ltr"')}
+             <p id="err" class="form-err" role="alert"></p>
+             <button class="big wide-btn">${esc(t("signIn"))}</button>
+           </form>`
+        : `<div class="progress" aria-hidden="true">${steps.map((_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div>
+           <p class="small muted step-note">${esc(t("stepOf").replace("{n}", n).replace("{m}", steps.length))}</p>
+           ${step === "role" ? `
+             <h1>${esc(t("whoTitle"))}</h1>
+             <div class="role-cards">
+               <button type="button" class="role-card" data-role="visitor"><span aria-hidden="true">🛍️</span><b>${esc(t("asVisitor"))}</b><small>${esc(t("asVisitorD"))}</small></button>
+               <button type="button" class="role-card" data-role="producer"><span aria-hidden="true">🌴</span><b>${esc(t("asProducer"))}</b><small>${esc(t("asProducerD"))}</small></button>
+             </div>` : ""}
+           ${step === "shop" ? `
+             <h1>${esc(t("shopTitle"))}</h1>
+             <form id="shopForm">
+               ${field("producerName", "producerName", 'dir="ltr"')}
+               ${field("producerNameAr", "producerNameAr", 'dir="rtl"')}
+               <div class="small muted">${esc(t("nameHint"))}</div>
+               ${field("location", "location", "")}
+               <p id="err" class="form-err" role="alert"></p>
+               <button class="big wide-btn">${esc(t("next"))}</button>
+             </form>` : ""}
+           ${step === "login" ? `
+             <h1>${esc(t("loginTitle"))}</h1>
+             <p class="muted">${esc(t(role === "producer" ? "producerNote" : "welcomeLead"))}</p>
+             <form id="authForm">
+               ${userField("userHint")}
+               ${field("password", "password", 'type="password" required minlength="6" autocomplete="new-password" dir="ltr"', "passHint")}
+               ${role === "visitor" ? field("displayName", "displayName", 'autocomplete="name"') : ""}
+               <p id="err" class="form-err" role="alert"></p>
+               <button class="big wide-btn">${esc(t("signUp"))}</button>
+             </form>` : ""}
+           ${step !== "role" ? `<p><button type="button" class="link" id="backBtn">${esc(t("back"))}</button></p>` : ""}`;
+
       document.getElementById("app").innerHTML = `
-        <section class="auth-grid">
-          <div>
-            <p class="eyebrow">${esc(t("platform"))}</p>
-            <h1 style="font-size:clamp(1.8rem,4vw,2.6rem);margin:0 0 .8rem">${esc(t("welcomeTitle"))}</h1>
-            <p class="lead">${esc(t("welcomeLead"))}</p>
-            <ul class="auth-perks">
-              <li>⭐ ${esc(t("myCards"))}</li><li>🛍️ ${esc(t("myOrders"))}</li><li>🔔 ${esc(t("myWaiting"))}</li>
-            </ul>
-          </div>
-          <form class="card auth-card" id="authForm" autocomplete="on">
-            <div class="auth-tabs" role="tablist">
-              <button type="button" role="tab" aria-selected="${!up}" class="${up ? "ghost" : ""}" data-mode="signin">${esc(t("signIn"))}</button>
-              <button type="button" role="tab" aria-selected="${up}" class="${up ? "" : "ghost"}" data-mode="signup">${esc(t("signUp"))}</button>
-            </div>
-            ${up ? `
-              <label>${esc(t("iAm"))}</label>
-              <div class="row role-pick">
-                <button type="button" class="${role === "visitor" ? "" : "ghost"} small" data-role="visitor">${esc(t("asVisitor"))}</button>
-                <button type="button" class="${role === "producer" ? "" : "ghost"} small" data-role="producer">${esc(t("asProducer"))}</button>
-              </div>
-              ${role === "producer" ? `
-                <label for="pn">${esc(t("producerName"))}</label><input id="pn" name="producerName" required minlength="2" />
-                <label for="pna">${esc(t("producerNameAr"))}</label><input id="pna" name="producerNameAr" dir="rtl" />
-                <label for="loc">${esc(t("location"))}</label><input id="loc" name="location" value="Al Dhafra" />
-                <p class="small muted">${esc(t("producerNote"))}</p>` : ""}` : ""}
-            <label for="u">${esc(t("username"))}</label>
-            <input id="u" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" />
-            ${up ? `<div class="small muted">${esc(t("userHint"))}</div>` : ""}
-            ${up ? `<label for="dn">${esc(t("displayName"))}</label><input id="dn" name="displayName" autocomplete="name" />` : ""}
-            <label for="pw">${esc(t("password"))}</label>
-            <input id="pw" name="password" type="password" required minlength="${up ? 6 : 1}" autocomplete="${up ? "new-password" : "current-password"}" dir="ltr" />
-            ${up ? `<div class="small muted">${esc(t("passHint"))}</div>` : ""}
-            <p id="err" class="small" style="color:var(--bad);min-height:1.2em"></p>
-            <button class="big" style="width:100%">${esc(t(up ? "signUp" : "signIn"))}</button>
-            <p class="small muted" style="text-align:center;margin-top:.8rem">
-              ${esc(t(up ? "haveAccount" : "noAccount"))} <a href="#" data-mode="${up ? "signin" : "signup"}">${esc(t(up ? "signIn" : "signUp"))}</a>
-            </p>
-            <p class="small" style="text-align:center"><a href="/">${esc(t("guest"))}</a></p>
-          </form>
+        <section class="card auth-card">
+          ${body}
+          <hr>
+          <p class="center">${esc(t(up ? "haveAccount" : "noAccount"))} <button type="button" class="link" id="modeBtn">${esc(t(up ? "signIn" : "signUp"))}</button></p>
+          <p class="center small"><a href="${esc(safeNext && !safeNext.startsWith("/dashboard") ? safeNext : "/")}">${esc(t("guest"))}</a></p>
+          ${up ? "" : `<p class="center small"><a class="muted" href="/login">${esc(t("staff"))}</a></p>`}
         </section>`;
-      document.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); mode = b.dataset.mode; authView(); }));
-      document.querySelectorAll("[data-role]").forEach((b) => (b.onclick = () => { role = b.dataset.role; authView(); }));
-      document.getElementById("authForm").onsubmit = async (e) => {
+
+      const remember = () => { for (const i of document.querySelectorAll(".auth-card input")) draft[i.name] = i.value; };
+      const go = (s) => { remember(); step = s; authView(); document.querySelector(".auth-card input")?.focus(); };
+      document.getElementById("modeBtn").onclick = () => { remember(); mode = up ? "signin" : "signup"; step = "role"; authView(); };
+      document.querySelectorAll("[data-role]").forEach((b) => (b.onclick = () => { role = b.dataset.role; go(stepsFor()[1]); }));
+      const back = document.getElementById("backBtn");
+      if (back) back.onclick = () => go(steps[n - 2]);
+      const shop = document.getElementById("shopForm");
+      if (shop) shop.onsubmit = (e) => {
         e.preventDefault();
-        const f = e.target;
+        if ((shop.producerName.value.trim() || shop.producerNameAr.value.trim()).length < 2) return (document.getElementById("err").textContent = t("needName"));
+        go("login");
+      };
+      const form = document.getElementById("authForm");
+      if (form) form.onsubmit = async (e) => {
+        e.preventDefault();
+        remember();
+        const btn = form.querySelector("button");
+        btn.disabled = true;
         const asProducer = up && role === "producer";
         try {
           const r = await api(asProducer ? "/api/users/signup-producer" : up ? "/api/users/signup" : "/api/users/login", {
             body: {
-              username: f.username.value, password: f.password.value, displayName: f.displayName?.value,
-              producerName: f.producerName?.value, producerNameAr: f.producerNameAr?.value, location: f.location?.value,
+              username: draft.username, password: draft.password, displayName: role === "visitor" ? draft.displayName : "",
+              producerName: draft.producerName?.trim() || draft.producerNameAr, producerNameAr: draft.producerNameAr, location: draft.location,
             },
           });
-          if (r.user?.role === "producer") return (location.href = "/dashboard");
-          if (next && next.startsWith("/") && !next.startsWith("//")) return (location.href = next);
+          if (r.user.role === "producer") return (location.href = "/dashboard");
+          // Cards scanned and orders sent before signing in now belong to this account.
+          await api("/api/users/me/claim", { body: { visitorId: visitorId() } }).catch(() => {});
+          if (safeNext && !safeNext.startsWith("/dashboard")) return (location.href = safeNext);
           await load();
         } catch (err) {
           document.getElementById("err").textContent = err.message;
+          btn.disabled = false;
         }
       };
-      document.getElementById("u").focus();
     }
 
     const cardHtml = (c, saved) => {
@@ -223,12 +264,14 @@
       } catch {
         data = null;
       }
+      // Sent here from the dashboard, but already signed in as a producer.
+      if (data?.user.role === "producer" && safeNext?.startsWith("/dashboard")) return (location.href = "/dashboard");
       chrome();
       data ? accountView() : authView();
     }
 
     document.getElementById("langBtn").onclick = () => { lang = lang === "ar" ? "en" : "ar"; chrome(); data ? accountView() : authView(); };
-    document.getElementById("logoutBtn").onclick = async () => { await api("/api/users/logout", { body: {} }); data = null; mode = "signin"; chrome(); authView(); };
+    document.getElementById("logoutBtn").onclick = async () => { await api("/api/users/logout", { body: {} }); localStorage.removeItem("lc_visitor"); data = null; mode = "signin"; chrome(); authView(); };
     load();
   </script>
 </body>

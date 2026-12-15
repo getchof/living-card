@@ -37,7 +37,7 @@
 
     document.getElementById("note").innerHTML = hasAR
       ? `<p class="small muted">✅ AR is set up. The front below is the exact image the AR camera tracks. Print at 100% scale (85.6 × 54 mm) in colour, on matte card if you can (gloss reflections make tracking harder). Then test with your phone at <code>/ar/${esc(p.slug)}</code>.</p>`
-      : `<p class="small"><span class="sample-badge">AR not set up yet</span> Open the dashboard → Producer → <b>Build AR target</b> before printing, so the printed card matches the AR target.</p>`;
+      : `<p class="small"><span class="sample-badge">AR not set up yet</span> Open the dashboard → My page → Your Living Card → <b>Make my card</b> before printing, so the printed card matches the AR target.</p>`;
 
     async function draw() {
       const src = document.getElementById("src").value;
