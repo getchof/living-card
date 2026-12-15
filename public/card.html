@@ -12,32 +12,48 @@
   </style>
 </head>
 <body>
-  <header class="topbar no-print">
-    <a class="brand" href="/dashboard">← Dashboard</a>
+  <header class="topbar wraps no-print">
+    <a class="brand" href="/dashboard" data-t="back"></a>
     <div class="row">
-      <label style="color:#fff;margin:0">QR source</label>
+      <label style="color:#fff;margin:0" for="src" data-t="source"></label>
       <select id="src" style="width:auto">
-        <option value="card">Festival card</option>
-        <option value="pack">Product packaging</option>
+        <option value="card" data-t="card"></option>
+        <option value="pack" data-t="pack"></option>
       </select>
-      <button class="ghost" style="color:#fff;border-color:#fff" onclick="print()">Print</button>
-      <button class="ghost" style="color:#fff;border-color:#fff" id="dlPng" title="Front and back as two PNG images">⬇ PNG</button>
-      <button class="ghost" style="color:#fff;border-color:#fff" id="dlPdf" title="Print-ready PDF: 2 pages at 85.6 × 54 mm">⬇ PDF</button>
+      <button class="ghost" style="color:#fff;border-color:#fff" onclick="print()" data-t="print"></button>
+      <button class="ghost" style="color:#fff;border-color:#fff" id="dlPng">⬇ PNG</button>
+      <button class="ghost" style="color:#fff;border-color:#fff" id="dlPdf">⬇ PDF</button>
     </div>
   </header>
   <div class="wrap no-print" id="note"></div>
-  <div class="print-sheet" id="sheet"></div>
+  <div class="print-sheet" id="sheet" dir="ltr"></div>
 
   <script type="module">
-    import { api, esc } from "/common.js";
+    import { api, esc, getLang, setLang } from "/common.js";
+    const T = {
+      en: {
+        back: "← Dashboard", source: "Use it on", card: "Festival card", pack: "Product packaging", print: "Print",
+        ready: "Print in colour at 100% scale (85.6 × 54 mm), on matte card if you can: glossy card is harder for the camera. Then test it with your phone.",
+        notReady: "Your card isn't ready yet", notReadyHow: "Go to My page → Your Living Card and tap “Make my card” before printing, so the camera recognises it.",
+        preparing: "Preparing…", failed: "Download failed",
+      },
+      ar: {
+        back: "→ اللوحة", source: "الاستخدام", card: "بطاقة المهرجان", pack: "تغليف المنتج", print: "طباعة",
+        ready: "اطبع بالألوان وبمقياس 100% (85.6 × 54 مم)، على ورق غير لامع إن أمكن، فاللمعان يصعّب عمل الكاميرا. ثم جرّبها بهاتفك.",
+        notReady: "بطاقتك ليست جاهزة بعد", notReadyHow: "اذهب إلى صفحتي ← بطاقتك الحية واضغط «اصنع بطاقتي» قبل الطباعة، كي تتعرف عليها الكاميرا.",
+        preparing: "جارٍ التحضير…", failed: "تعذّر التنزيل",
+      },
+    }[getLang()];
+    setLang(getLang());
+    for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[el.dataset.t];
     import { drawCardFront, CARD_W, CARD_H } from "/cardart.js";
     const slug = location.pathname.split("/").filter(Boolean).pop();
     const p = await api(`/api/producers/${encodeURIComponent(slug)}`);
     const hasAR = Boolean(p.media?.arMind && p.media?.arFront);
 
     document.getElementById("note").innerHTML = hasAR
-      ? `<p class="small muted">✅ AR is set up. The front below is the exact image the AR camera tracks. Print at 100% scale (85.6 × 54 mm) in colour, on matte card if you can (gloss reflections make tracking harder). Then test with your phone at <code>/ar/${esc(p.slug)}</code>.</p>`
-      : `<p class="small"><span class="sample-badge">AR not set up yet</span> Open the dashboard → Producer → <b>Build AR target</b> before printing, so the printed card matches the AR target.</p>`;
+      ? `<p class="muted">${T.ready}</p>`
+      : `<div class="notice"><b>${T.notReady}</b><br>${T.notReadyHow}</div>`;
 
     async function draw() {
       const src = document.getElementById("src").value;
@@ -150,8 +166,8 @@
     async function busy(btn, job) {
       const label = btn.textContent;
       btn.disabled = true;
-      btn.textContent = "Preparing…";
-      try { await job(); } catch (e) { alert(`Download failed: ${e.message}`); }
+      btn.textContent = T.preparing;
+      try { await job(); } catch (e) { alert(`${T.failed}: ${e.message}`); }
       btn.disabled = false;
       btn.textContent = label;
     }

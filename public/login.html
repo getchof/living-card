@@ -8,62 +8,47 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="/">The Living Card<small>Dhafra Connect</small></a><a href="/account" class="small">Visitor account →</a></header>
-  <main class="wrap" style="max-width:860px">
-    <h1 style="margin-top:1.5rem">Dashboard sign in</h1>
-    <div class="grid2" style="align-items:start">
-      <form class="card" id="producerForm">
-        <h2>🌴 I'm a producer</h2>
-        <p class="small muted">Manage your own products, orders and waiting list.</p>
-        <label for="pu">Username</label>
-        <input id="pu" name="username" required autocomplete="username" autocapitalize="none" dir="ltr" />
-        <label for="pp">Password</label>
-        <input id="pp" name="password" type="password" required autocomplete="current-password" dir="ltr" />
-        <p class="small err" style="color:var(--bad);min-height:1.2em"></p>
-        <button style="width:100%">Sign in</button>
-        <p class="small" style="text-align:center;margin-top:.8rem">New producer? <a href="/account?mode=signup&role=producer">Create a producer account</a></p>
-      </form>
-      <form class="card" id="staffForm">
-        <h2>🧑‍🤝‍🧑 Staff &amp; Community Connectors</h2>
-        <p class="small muted">Shared team password. Sees every producer.</p>
-        <label for="sp">Password</label>
-        <input id="sp" type="password" name="password" required autocomplete="current-password" />
-        <p class="small err" style="color:var(--bad);min-height:1.2em"></p>
-        <button style="width:100%">Sign in</button>
-        <p class="small muted" id="dev"></p>
-      </form>
-    </div>
+  <header class="topbar"><a class="brand" href="/">The Living Card<small>Dhafra Connect</small></a><button class="ghost small" id="langBtn"></button></header>
+  <main class="wrap">
+    <form class="card auth-card" id="staffForm">
+      <h1 data-t="title"></h1>
+      <p class="muted" data-t="lead"></p>
+      <label for="sp" data-t="password"></label>
+      <input id="sp" type="password" name="password" required autocomplete="current-password" />
+      <p class="form-err" role="alert"></p>
+      <button class="big wide-btn" data-t="signIn"></button>
+      <p class="small muted" id="dev"></p>
+      <hr>
+      <p class="center"><span data-t="other"></span> <a href="/account" data-t="otherLink"></a></p>
+    </form>
   </main>
   <script type="module">
-    import { api } from "/common.js";
-    const next = new URLSearchParams(location.search).get("next");
-    const go = () => (location.href = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
-    const me = await api("/api/me");
-    if (me.authed) go();
-    if (me.devPassword) document.getElementById("dev").textContent = 'Dev mode: the password is "dhafra-demo" until ADMIN_PASSWORD is set.';
-    if (me.loginDisabled) document.querySelector("#staffForm .err").textContent = "Staff login is disabled until ADMIN_PASSWORD is set on the server.";
-
-    document.getElementById("producerForm").onsubmit = async (e) => {
-      e.preventDefault();
-      const f = e.target;
-      try {
-        const r = await api("/api/users/login", { body: { username: f.username.value, password: f.password.value } });
-        if (r.user.role !== "producer") {
-          f.querySelector(".err").innerHTML = 'That is a visitor account. <a href="/account">Open My account</a>, or create a producer account.';
-          return;
-        }
-        go();
-      } catch (err) {
-        f.querySelector(".err").textContent = err.message;
-      }
+    import { api, getLang, setLang } from "/common.js";
+    const T = {
+      en: { title: "Staff & Connector sign-in", lead: "Use the shared team password.", password: "Password", signIn: "Sign in", other: "Producer or visitor?", otherLink: "Sign in here", lang: "العربية" },
+      ar: { title: "دخول الفريق والموصّلين", lead: "استخدم كلمة مرور الفريق المشتركة.", password: "كلمة المرور", signIn: "تسجيل الدخول", other: "منتِج أو زائر؟", otherLink: "سجّل الدخول من هنا", lang: "English" },
     };
+    let lang = getLang();
+    function labels() {
+      setLang(lang);
+      for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[lang][el.dataset.t];
+      document.getElementById("langBtn").textContent = T[lang].lang;
+    }
+    document.getElementById("langBtn").onclick = () => { lang = lang === "ar" ? "en" : "ar"; labels(); };
+    labels();
+    const go = () => (location.href = "/dashboard");
+    const err = document.querySelector(".form-err");
+    const me = await api("/api/me");
+    if (me.role === "staff") go();
+    if (me.devPassword) document.getElementById("dev").textContent = 'Dev mode: the password is "dhafra-demo" until ADMIN_PASSWORD is set.';
+    if (me.loginDisabled) err.textContent = "Staff login is disabled until ADMIN_PASSWORD is set on the server.";
     document.getElementById("staffForm").onsubmit = async (e) => {
       e.preventDefault();
       try {
         await api("/api/login", { body: { password: e.target.password.value } });
         go();
-      } catch (err) {
-        e.target.querySelector(".err").textContent = err.message;
+      } catch (ex) {
+        err.textContent = ex.message;
       }
     };
   </script>

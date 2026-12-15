@@ -1,15 +1,38 @@
-import { api, esc, toast } from "/common.js";
+import { api, esc, getLang, setLang, toast } from "/common.js";
+import { t, dashLang, setDashLang } from "/dash-i18n.js";
 
 let producers = [];
 let connectors = [];
 let current = localStorage.getItem("lc_dash_producer") || null;
 let uploadMode = "local"; // "blob" when deployed with Vercel Blob (from /api/me)
-const AV = { in_stock: "In stock", low: "Low stock", out: "Out of stock" };
-const when = (iso) => new Date(iso).toLocaleString();
-const nameOf = (id) => producers.find((p) => p.id === id)?.name.en ?? "—";
+let isStaff = false;
+let tab = "home";
+let orderView = "orders"; // orders | reservations | questions
+let adding = null; // Products tab: null (list) | "speak" | "type"
+const openSections = new Set(); // "My page" sections the person has opened
 
+const $ = (id) => document.getElementById(id);
+const L = (o) => o?.[dashLang()] || o?.en || o?.ar || "";
+const locale = () => (dashLang() === "ar" ? "ar-AE" : "en-GB");
+const when = (iso) => new Date(iso).toLocaleString(locale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const me = () => producers.find((p) => p.id === current) ?? null;
+const nameOf = (id) => L(producers.find((p) => p.id === id)?.name) || t("none");
+const availOptions = (sel) => ["in_stock", "low", "out"].map((k) => `<option value="${k}" ${k === sel ? "selected" : ""}>${t(k)}</option>`).join("");
+const patch = (url, body) => api(url, { method: "PATCH", body });
+// Run an action and show what went wrong instead of failing silently.
+const attempt = async (fn) => {
+  try {
+    await fn();
+    return true;
+  } catch (err) {
+    toast(err.message);
+    return false;
+  }
+};
+
+// ---------- Uploads ----------
 const EXT = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/octet-stream": "mind" };
-// Upload a file for producer `p`. productId set → a product photo; otherwise producer media (video, artwork, AR files).
+// productId set → a product photo; otherwise producer media (video, artwork, AR files).
 async function uploadMedia(p, kind, blob, type, productId) {
   type = type || blob.type;
   if (uploadMode === "blob") {
@@ -32,256 +55,9 @@ async function uploadMedia(p, kind, blob, type, productId) {
     body: blob,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
+  if (!res.ok) throw new Error(data.error && dashLang() === "en" ? data.error : t("uploadFailed"));
   return data;
 }
-
-async function loadAll() {
-  // Staff get every producer (incl. hidden ones); a producer account gets only its own.
-  [producers, connectors] = await Promise.all([api("/api/admin/producers-list"), api("/api/connectors")]);
-  if (!producers.some((p) => p.id === current)) current = producers[0]?.id ?? null;
-  document.getElementById("connectorSelect").innerHTML =
-    `<option value="">None</option>` + connectors.map((c) => `<option value="${c.id}">${esc(c.name)} (${esc(c.area)})</option>`).join("");
-}
-
-function show(tab) {
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-  document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${tab}`));
-  ({ overview, inquiries, handovers, producer: producerTab, snap: snapTab, waiting: waitingTab }[tab] ?? (() => {}))();
-}
-
-// Price guide: your unit price + a range bar of other producers (min–max, median tick, your dot).
-function priceGuideCells(g) {
-  if (!g) return `<td>—</td><td>—</td>`;
-  const unit = g.unit === "kg" ? "/kg" : "/item";
-  const mine = g.value != null ? `<b>${g.value} AED</b><span class="muted small">${unit}</span>` : "—";
-  const note = {
-    "no-category": "Pick a category to compare.",
-    "no-price": "Add a price to compare.",
-    "too-few": `Not enough other sellers yet (${g.peerCount ?? 0} of ${2} needed).`,
-  }[g.status];
-  if (g.status !== "ok") return `<td>${mine}</td><td class="small muted">${note}</td>`;
-  const lo = Math.min(g.min, g.value), hi = Math.max(g.max, g.value), span = hi - lo || 1;
-  const pos = (v) => `${((v - lo) / span) * 100}%`;
-  const verdict = {
-    above: `↑ ${g.diffPct}% above the median`,
-    below: `↓ ${Math.abs(g.diffPct)}% below the median`,
-    typical: `≈ typical (${g.diffPct > 0 ? "+" : ""}${g.diffPct}%)`,
-  }[g.position];
-  return `<td>${mine}</td>
-    <td>
-      <div class="pg-range" title="Others: ${g.min}–${g.max} AED${unit}, median ${g.median}. You: ${g.value}.">
-        <span class="pg-band" style="left:${pos(g.min)};right:calc(100% - ${pos(g.max)})"></span>
-        <span class="pg-median" style="left:${pos(g.median)}"></span>
-        <span class="pg-you" style="left:${pos(g.value)}"></span>
-      </div>
-      <div class="small"><span class="pg-verdict ${g.position}">${verdict}</span>
-        <span class="muted"> · others ${g.min}–${g.max} AED${unit}, median ${g.median} (${g.peerCount} producers)</span></div>
-    </td>`;
-}
-
-const STOCK = { in_stock:["✓", "In stock"], low: ["!", "Low stock"], out: ["✕", "Out of stock"] };
-const stockPill = (a) => `<span class="pill ${a}"><span aria-hidden="true">${STOCK[a]?.[0] ?? ""}</span> ${STOCK[a]?.[1] ?? a}</span>`;
-const SOURCES = [["card", "Festival card"], ["pack", "Packaging"], ["link", "Direct link"], ["ar", "AR view"]];
-
-function sourceChart(bySrc) {
-  const total = SOURCES.reduce((n, [k]) => n + (bySrc[k] || 0), 0);
-  const max = Math.max(1, ...SOURCES.map(([k]) => bySrc[k] || 0));
-  if (!total) return `<p class="muted small">No scans yet. Print the card and scan its QR to see where visitors come from.</p>`;
-  return `<div class="bars" role="table" aria-label="Scans by source">
-    ${SOURCES.map(([k, label]) => {
-      const n = bySrc[k] || 0;
-      const pct = Math.round((n / total) * 100);
-      return `<div class="bar-row" role="row" title="${label}: ${n} scan${n === 1 ? "" : "s"} (${pct}%)">
-        <span class="bar-label" role="cell">${label}</span>
-        <span class="bar-track" role="cell"><span class="bar-fill" style="width:${(n / max) * 100}%"></span></span>
-        <span class="bar-value" role="cell">${n}</span>
-      </div>`;
-    }).join("")}
-  </div>`;
-}
-
-async function overview() {
-  const el = document.getElementById("tab-overview");
-  const [stats, inq] = await Promise.all([api("/api/analytics"), api("/api/inquiries")]);
-  if (!producers.length) return (el.innerHTML = "<p class='muted'>No producers yet. Register one to get started.</p>");
-  el.innerHTML = producers
-    .map((p) => {
-      const s = stats.find((x) => x.producerId === p.id) ?? { scans: 0, uniqueVisitors: 0, returningVisitors: 0, inquiries: 0, openHandovers: 0, bySrc: {} };
-      const mine = inq.filter((i) => i.producerId === p.id);
-      const fresh = mine.filter((i) => i.status === "new").length;
-      const returnRate = s.uniqueVisitors ? Math.round((s.returningVisitors / s.uniqueVisitors) * 100) : 0;
-      const inStock = p.products.filter((x) => x.availability !== "out").length;
-      return `
-      <article class="ov">
-        <header class="ov-hero">
-          <div class="ov-cardart" data-art="${p.id}">${p.media?.arFront ? `<img src="${esc(p.media.arFront)}" alt="Living Card front">` : ""}</div>
-          <div class="ov-info">
-            <div class="row"><h2 style="margin:0">${esc(p.name.en)}</h2>${p.isSample ? '<span class="sample-badge">sample</span>' : ""}
-              ${p.approved === false ? `<span class="pill open">🙈 hidden from public list</span>` : ""}
-              ${isStaff ? `<button class="small ghost" data-listed="${p.id}" data-show="${p.approved === false}">${p.approved === false ? "Show on public list" : "Hide from public list"}</button>` : ""}</div>
-            <div class="muted"><span dir="rtl">${esc(p.name.ar)}</span></div>
-            <p class="muted small" style="margin:.4rem 0 .8rem">${esc([p.tagline.en, p.location].filter(Boolean).join(" · "))}</p>
-            <div class="row">
-              <a class="btn small" href="/p/${p.slug}?src=link" target="_blank">Visitor page ↗</a>
-              <a class="btn ghost small" href="/card/${p.slug}" target="_blank">Print card</a>
-              ${p.media?.arMind ? `<a class="btn ghost small" href="/ar/${p.slug}" target="_blank">AR view</a>` : `<span class="small muted">AR not built yet</span>`}
-            </div>
-          </div>
-        </header>
-
-        <div class="kpis">
-          <div class="kpi"><span>Scans</span><b>${s.scans}</b><small>all time</small></div>
-          <div class="kpi"><span>Unique visitors</span><b>${s.uniqueVisitors}</b><small>different phones</small></div>
-          <div class="kpi"><span>Returning visitors</span><b>${s.returningVisitors}</b><small>${returnRate}% came back</small></div>
-          <div class="kpi"><span>Inquiries</span><b>${s.inquiries}</b><small>${fresh} new</small></div>
-          <div class="kpi ${s.waitingSubscribers ? "attn" : ""}"><span>Waiting for harvest</span><b>${s.waitingSubscribers ?? 0}</b><small>asked to be notified</small></div>
-          <div class="kpi ${s.openHandovers ? "attn" : ""}"><span>Open handovers</span><b>${s.openHandovers}</b><small>${s.openHandovers ? "waiting for a reply" : "all answered"}</small></div>
-        </div>
-
-        <div class="ov-grid">
-          <section class="panel">
-            <h3>Where scans come from</h3>
-            ${sourceChart(s.bySrc)}
-          </section>
-          <section class="panel">
-            <h3>Latest inquiries</h3>
-            ${
-              mine.slice(0, 4).map((i) => `
-              <div class="mini-row">
-                <div class="grow"><strong>${esc(i.productName ?? "General question")}</strong> × ${i.quantity}
-                  <div class="small muted">${esc(i.customerName || i.contact)} · ${when(i.createdAt)}</div></div>
-                <span class="pill ${i.status}">${i.status}</span>
-              </div>`).join("") || `<p class="muted small">No inquiries yet.</p>`
-            }
-            ${mine.length > 4 ? `<p class="small"><a href="#" data-goto="inquiries">See all ${mine.length} →</a></p>` : ""}
-          </section>
-        </div>
-
-        <section class="panel">
-          <div class="row"><h3 class="grow" style="margin:0">Products</h3><span class="small muted">${inStock} of ${p.products.length} available</span></div>
-          <div class="prod-grid">
-            ${p.products.map((x) => `
-              <div class="prod">
-                <div class="prod-img">${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : `<span>📷<br><small>No photo yet</small></span>`}</div>
-                <div class="prod-body">
-                  <strong>${esc(x.name.en)}</strong>
-                  <div class="small muted"><span dir="rtl">${esc(x.name.ar)}</span></div>
-                  <div class="row" style="justify-content:space-between;margin-top:.4rem"><b>${x.price} ${esc(x.currency)}</b>${stockPill(x.availability)}</div>
-                </div>
-              </div>`).join("") || `<p class="muted small">No products yet. <a href="#" data-goto="snap">Add your first one with 🎤📷 Speak &amp; Snap →</a></p>`}
-          </div>
-        </section>
-      </article>`;
-    })
-    .join("");
-
-  // Card art preview for producers without a built AR target.
-  const { drawCardFront } = await import("/cardart.js");
-  for (const box of el.querySelectorAll(".ov-cardart:empty")) {
-    const p = producers.find((x) => x.id === box.dataset.art);
-    box.append(await drawCardFront(document.createElement("canvas"), p));
-  }
-  el.querySelectorAll("[data-goto]").forEach((a) => (a.onclick = (e) => (e.preventDefault(), show(a.dataset.goto))));
-  // Staff moderation: hide or show a producer on the public homepage list.
-  el.querySelectorAll("[data-listed]").forEach((b) => (b.onclick = async () => {
-    const show = b.dataset.show === "true";
-    await api(`/api/producers/${b.dataset.listed}`, { method: "PATCH", body: { approved: show } });
-    toast(show ? "Shown on the public list" : "Hidden from the public list");
-    await loadAll();
-    overview();
-  }));
-}
-
-async function inquiries() {
-  const rows = await api("/api/inquiries");
-  document.getElementById("inqCount").textContent = `(${rows.filter((r) => r.status === "new").length})`;
-  document.getElementById("tab-inquiries").innerHTML = `
-    <div class="card">
-      <h2>Inquiries & reorder requests</h2>
-      <table>
-        <tr><th>When</th><th>Producer</th><th>Type</th><th>Product × qty</th><th>Customer</th><th>Message</th><th>Source</th><th>Status</th></tr>
-        ${
-          rows
-            .map(
-              (r) => `<tr>
-          <td class="small">${when(r.createdAt)}</td>
-          <td>${esc(nameOf(r.producerId))}</td>
-          <td>${r.type}</td>
-          <td>${esc(r.productName ?? "—")} × ${r.quantity}</td>
-          <td>${esc(r.customerName)}<div class="small">${esc(r.contact)}</div>
-            ${isPhone(r.contact) ? `<a class="btn small green" style="margin-top:.3rem" target="_blank" rel="noopener" data-reply="${r.id}" data-status="${r.status}"
-              href="https://wa.me/${waNumber(r.contact)}?text=${encodeURIComponent(replyText(r))}">Reply on WhatsApp ↗</a>` : ""}</td>
-          <td class="small">${esc(r.message)}</td>
-          <td>${r.src}</td>
-          <td><select data-inq="${r.id}" style="width:auto">
-            ${["new", "contacted", "closed"].map((s) => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}
-          </select></td></tr>`,
-            )
-            .join("") || `<tr><td colspan="8" class="muted">No inquiries yet. Scan a card and press “Order again”.</td></tr>`
-        }
-      </table>
-    </div>`;
-  // One tap to answer on WhatsApp; a new inquiry then counts as contacted.
-  document.querySelectorAll("[data-reply]").forEach((a) =>
-    a.addEventListener("click", async () => {
-      if (a.dataset.status !== "new") return;
-      await api(`/api/inquiries/${a.dataset.reply}`, { method: "PATCH", body: { status: "contacted" } });
-      setTimeout(inquiries, 500);
-    }),
-  );
-  document.querySelectorAll("[data-inq]").forEach((s) => {
-    s.onchange = async () => {
-      await api(`/api/inquiries/${s.dataset.inq}`, { method: "PATCH", body: { status: s.value } });
-      toast("Status updated");
-      inquiries();
-    };
-  });
-}
-
-async function handovers() {
-  const rows = await api("/api/handovers");
-  document.getElementById("hndCount").textContent = `(${rows.filter((r) => r.status === "open").length})`;
-  document.getElementById("tab-handovers").innerHTML = `
-    <div class="card">
-      <h2>Connector inbox</h2>
-      <p class="small muted">Questions the assistant couldn't answer from approved information. Reply to the visitor directly, then optionally save the answer so the assistant knows it next time.</p>
-      ${
-        rows
-          .map(
-            (h) => `
-        <form class="card" data-hnd="${h.id}">
-          <div class="row"><strong class="grow">${esc(nameOf(h.producerId))}</strong><span class="pill ${h.status}">${h.status}</span></div>
-          <p ${h.lang === "ar" ? 'dir="rtl"' : ""}>“${esc(h.question)}”</p>
-          <p class="small muted">Visitor contact: ${esc(h.contact || "not given")} · ${when(h.createdAt)}</p>
-          <label>Reply (send it to the visitor, and record it here)</label>
-          <textarea name="reply" rows="2">${esc(h.reply)}</textarea>
-          <div class="row" style="margin-top:.5rem">
-            <label class="row" style="margin:0"><input type="checkbox" name="addToFacts" style="width:auto" /> Add to the producer's approved facts</label>
-            <span class="grow"></span>
-            <button>Mark answered</button>
-          </div>
-        </form>`,
-          )
-          .join("") || "<p class='muted'>Inbox is empty.</p>"
-      }
-    </div>`;
-  document.querySelectorAll("[data-hnd]").forEach((f) => {
-    f.onsubmit = async (e) => {
-      e.preventDefault();
-      await api(`/api/handovers/${f.dataset.hnd}`, {
-        method: "PATCH",
-        body: { reply: f.reply.value, status: "answered", addToFacts: f.addToFacts.checked },
-      });
-      toast("Saved");
-      await loadAll();
-      handovers();
-    };
-  });
-}
-
-// ---------- Speak & Snap: photo + voice → listing (for producers who can't easily type) ----------
-let snap = { photo: null, preview: "", transcript: "", draft: null, market: null, mode: "", lang: "ar" };
 
 // Downscale a photo in the browser: smaller uploads, faster AI.
 async function shrinkImage(file, maxSide) {
@@ -296,166 +72,139 @@ async function shrinkImage(file, maxSide) {
 const blobToBase64 = (blob) =>
   new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
 
-async function snapTab() {
-  const el = document.getElementById("tab-snap");
-  const p = producers.find((x) => x.id === current);
-  if (!p) return (el.innerHTML = "<p class='muted'>Register a producer first.</p>");
-  if (!Object.keys(snapCats).length) snapCats = (await api(`/api/admin/price-guide/${p.id}`)).categories;
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const d = snap.draft;
-  el.innerHTML = `
-    <div class="card snap">
-      <div class="row"><h2 class="grow" style="margin:0">🎤📷 Speak &amp; Snap</h2>
-        <select id="snapProducer" style="width:auto" aria-label="Producer">${producers.map((x) => `<option value="${x.id}" ${x.id === current ? "selected" : ""}>${esc(x.name.en)}</option>`).join("")}</select></div>
-      <p class="muted">Add a product without typing: take a photo, <b>say</b> what it is, how big and the price, or do both (both gives the best listing). Typing in the box works too. We write the listing in Arabic and English, and you check it before it goes live. Made for People of Determination, elders and anyone who prefers talking to typing.</p>
-
-      <div class="snap-steps">
-        <label class="snap-btn" for="snapPhoto">
-          ${snap.preview ? `<img src="${snap.preview}" alt="Product photo">` : `<span class="snap-ico">📷</span>`}
-          <b>1 · ${snap.preview ? "Change photo" : "Take a photo"}</b>
-          <input type="file" id="snapPhoto" accept="image/*" capture="environment" hidden>
-        </label>
-        <div class="snap-btn ${SR ? "" : "disabled"}">
-          <span class="snap-ico" id="micIco">🎤</span>
-          <b>2 · Speak</b>
-          <div class="row" style="justify-content:center">
-            <button type="button" class="${snap.lang === "ar" ? "" : "ghost"} small" data-snaplang="ar">العربية</button>
-            <button type="button" class="${snap.lang === "en" ? "" : "ghost"} small" data-snaplang="en">English</button>
-          </div>
-          <button type="button" class="big" id="snapMic" ${SR ? "" : "disabled"}>${SR ? "Tap and talk" : "Voice not supported here – type below"}</button>
-        </div>
-      </div>
-      <label for="snapText">What you said (you can also type or fix it here)</label>
-      <textarea id="snapText" rows="3" dir="auto" placeholder="e.g. خلاص من مزرعتنا في ليوا، علبة كيلو، خمسة وأربعين درهم">${esc(snap.transcript)}</textarea>
-      <p><button class="green big" id="snapGo">✨ 3 · Create the listing</button> <span class="small muted" id="snapStatus"></span></p>
-    </div>
-
-    ${d ? `
-    <form class="card snap-draft" id="snapForm">
-      <div class="row"><h2 class="grow" style="margin:0">Check and publish</h2>
-        <span class="pill ${snap.mode === "gemini" ? "contacted" : "open"}">${snap.mode === "gemini" ? "✨ written by AI – please check" : "offline draft – please edit"}</span></div>
-      <div class="grid2">
-        <div><label>Name (EN)</label><input name="nameEn" value="${esc(d.name_en)}" required></div>
-        <div><label>Name (AR)</label><input name="nameAr" dir="rtl" value="${esc(d.name_ar)}"></div>
-        <div><label>Description (EN)</label><textarea name="descEn" rows="2">${esc(d.description_en)}</textarea></div>
-        <div><label>Description (AR)</label><textarea name="descAr" rows="2" dir="rtl">${esc(d.description_ar)}</textarea></div>
-        <div><label>Category</label><select name="category">${Object.entries(snapCats).map(([k, v]) => `<option value="${k}" ${k === d.category ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>
-        <div><label>Size</label><input name="size" value="${esc(d.size)}" placeholder="e.g. 1 kg"></div>
-        <div><label>Price (AED)</label><input name="price" type="number" min="0" step="0.5" value="${d.price_aed || (snap.market ? Math.round(snap.market.median) : "")}">
-          ${snap.market ? `<div class="small muted">💡 Other producers: ${snap.market.min}–${snap.market.max} AED for this size (median ${snap.market.median}, ${snap.market.peerCount} producers)${d.price_aed ? "" : " – pre-filled with the median"}</div>` : `<div class="small muted">No price guide yet for this category.</div>`}</div>
-        <div><label>Availability</label><select name="availability">${Object.entries(AV).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
-      </div>
-      ${d.approved_fact ? `<label class="row" style="margin-top:.6rem"><input type="checkbox" name="addFact" checked style="width:auto"> Also teach the assistant: “${esc(d.approved_fact)}”</label>` : ""}
-      <p class="row"><button class="green big">✅ Publish product</button><button type="button" class="ghost" id="snapReset">Start over</button></p>
-    </form>` : ""}`;
-
-  document.getElementById("snapProducer").onchange = (e) => {
-    current = e.target.value;
-    localStorage.setItem("lc_dash_producer", current);
-    snapTab();
-  };
-  document.getElementById("snapPhoto").onchange = async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    snap.photo = await shrinkImage(f, 1280);
-    snap.preview = URL.createObjectURL(snap.photo);
-    snap.transcript = document.getElementById("snapText").value;
-    snapTab();
-  };
-  document.querySelectorAll("[data-snaplang]").forEach((b) => (b.onclick = () => {
-    snap.lang = b.dataset.snaplang;
-    snap.transcript = document.getElementById("snapText").value;
-    snapTab();
-  }));
-  const mic = document.getElementById("snapMic");
-  const MIC_ERRORS = {
-    network: "Voice typing couldn't reach the speech service. Use Google Chrome (or Safari on iPhone) with internet, or type in the box below.",
-    "not-allowed": "Microphone blocked. Allow the microphone for this site (the 🔒 icon in the address bar), or type below.",
-    "service-not-allowed": "Voice typing isn't available in this browser. Use Google Chrome, or type below.",
-    "no-speech": "I didn't hear anything. Tap and talk again, a little closer to the phone.",
-    "audio-capture": "No microphone found. Type in the box below instead.",
-    "language-not-supported": "This language isn't supported for voice here. Try the other language, or type below.",
-  };
-  const listen = () => {
-    const rec = new SR();
-    rec.lang = snap.lang === "ar" ? "ar-AE" : "en-US";
-    rec.interimResults = true;
-    rec.continuous = true;
-    const box = document.getElementById("snapText");
-    const before = box.value ? box.value + " " : "";
-    mic.textContent = "Listening… tap to stop";
-    document.getElementById("micIco").classList.add("listening");
-    rec.onresult = (ev) => { box.value = before + [...ev.results].map((r) => r[0].transcript).join(" "); };
-    rec.onend = () => {
-      mic.textContent = "Tap to talk again";
-      document.getElementById("micIco")?.classList.remove("listening");
-      mic.onclick = listen;
-    };
-    rec.onerror = (ev) => {
-      if (ev.error === "aborted") return;
-      toast(MIC_ERRORS[ev.error] || `Microphone problem (${ev.error}). You can type in the box below.`, 7000);
-      if (ev.error !== "no-speech") box.focus();
-    };
-    mic.onclick = () => rec.stop();
-    try { rec.start(); } catch { rec.onend(); }
-  };
-  if (SR && mic) mic.onclick = listen;
-  document.getElementById("snapGo").onclick = async (e) => {
-    snap.transcript = document.getElementById("snapText").value.trim();
-    if (!snap.transcript && !snap.photo) return toast("Take a photo or say something first");
-    e.target.disabled = true;
-    document.getElementById("snapStatus").textContent = "Writing the listing…";
-    try {
-      const small = snap.photo ? await shrinkImage(snap.photo, 1024) : null;
-      const r = await api(`/api/admin/listing-draft/${p.id}`, {
-        body: { transcript: snap.transcript, imageBase64: small ? await blobToBase64(small) : "", imageType: "image/jpeg" },
-      });
-      Object.assign(snap, { draft: r.draft, market: r.market, mode: r.draft.mode });
-      snapTab();
-      document.getElementById("snapForm")?.scrollIntoView({ behavior: "smooth" });
-    } catch (err) {
-      toast(err.message);
-      e.target.disabled = false;
-      document.getElementById("snapStatus").textContent = "";
-    }
-  };
-  document.getElementById("snapReset")?.addEventListener("click", () => {
-    snap = { photo: null, preview: "", transcript: "", draft: null, market: null, mode: "", lang: snap.lang };
-    snapTab();
-  });
-  const form = document.getElementById("snapForm");
-  if (form) form.onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    const btn = f.querySelector("button.green");
-    btn.disabled = true;
-    try {
-      const made = await api(`/api/producers/${p.id}/products`, {
-        body: {
-          name: { en: f.nameEn.value, ar: f.nameAr.value },
-          description: { en: f.descEn.value, ar: f.descAr.value },
-          price: f.price.value, availability: f.availability.value, category: f.category.value, size: f.size.value.trim(),
-        },
-      });
-      if (snap.photo) await uploadMedia(p, "productImage", snap.photo, "image/jpeg", made.id);
-      if (f.addFact?.checked) {
-        const full = await api(`/api/admin/producers/${p.id}`);
-        await api(`/api/producers/${p.id}`, { method: "PATCH", body: { approvedFacts: [...full.approvedFacts, snap.draft.approved_fact] } });
-      }
-      toast("Published! It's on the visitor page now.");
-      snap = { photo: null, preview: "", transcript: "", draft: null, market: null, mode: "", lang: snap.lang };
-      await loadAll();
-      snapTab();
-    } catch (err) {
-      toast(err.message);
-      btn.disabled = false;
-    }
-  };
+// ---------- Shell ----------
+async function loadAll() {
+  // Staff get every producer (incl. hidden ones); a producer account gets only its own.
+  [producers, connectors] = await Promise.all([api("/api/admin/producers-list"), api("/api/connectors")]);
+  if (!producers.some((p) => p.id === current)) current = producers[0]?.id ?? null;
+  fillPicker();
 }
-let snapCats = {};
+function fillPicker() {
+  $("pick").innerHTML = producers.map((x) => `<option value="${x.id}" ${x.id === current ? "selected" : ""}>${esc(L(x.name))}</option>`).join("");
+}
 
-// ---------- Waiting list ("Notify me at harvest") ----------
+const VIEWS = { home: homeTab, orders: ordersTab, products: productsTab, page: pageTab, register: registerTab };
+
+function show(name) {
+  tab = name;
+  document.querySelectorAll("#tabs button").forEach((b) => {
+    const on = b.dataset.tab === name;
+    b.classList.toggle("active", on);
+    if (on) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${name}`));
+  // The producer picker has no effect on orders (staff see everyone's) or on registering.
+  $("pick").parentElement.classList.toggle("hidden", ["orders", "register"].includes(name));
+  return VIEWS[name]();
+}
+function go(name) {
+  window.scrollTo(0, 0);
+  return show(name);
+}
+
+async function loadOrders() {
+  const [orders, reservations, questions] = await Promise.all([api("/api/inquiries"), api("/api/admin/subscriptions"), api("/api/handovers")]);
+  const open = {
+    orders: orders.filter((r) => r.status === "new").length,
+    reservations: reservations.filter((r) => r.status === "waiting").length,
+    questions: questions.filter((r) => r.status === "open").length,
+  };
+  const urgent = open.orders + open.questions; // reservations wait for the harvest
+  $("orderBadge").textContent = urgent;
+  $("orderBadge").classList.toggle("hidden", !urgent);
+  return { orders, reservations, questions, open };
+}
+
+// ---------- Home ----------
+const SOURCES = { card: "srcCard", pack: "srcPack", link: "srcLink", ar: "srcAr" };
+function sourceChart(bySrc) {
+  const max = Math.max(...Object.keys(SOURCES).map((k) => bySrc[k] || 0));
+  if (!max) return `<p class="muted small">${t("noScans")}</p>`;
+  return `<div class="bars">${Object.entries(SOURCES).map(([k, label]) => `
+    <div class="bar-row"><span class="bar-label">${t(label)}</span>
+      <span class="bar-track"><span class="bar-fill" style="width:${((bySrc[k] || 0) / max) * 100}%"></span></span>
+      <span class="bar-value">${bySrc[k] || 0}</span></div>`).join("")}</div>`;
+}
+
+const hasStory = (p) => Boolean(L(p.story).trim() && p.whatsapp);
+const hasCard = (p) => Boolean(p.media?.arMind);
+function checklist(p) {
+  const steps = [
+    [p.products.length > 0, "set1", "product"],
+    [hasStory(p), "set2", "story"],
+    [hasCard(p), "set3", "card"],
+  ];
+  const n = steps.filter(([ok]) => ok).length;
+  if (n === steps.length) return "";
+  const next = steps.findIndex(([ok]) => !ok);
+  return `<div class="card setup">
+    <div class="row"><h2 class="grow">${t("setupTitle")}</h2><span class="muted small">${t("setupLead", { n })}</span></div>
+    <ol>${steps.map(([ok, key, act], i) => `
+      <li class="${ok ? "ok" : ""}">
+        <span class="tick ${ok ? "ok" : ""}" aria-hidden="true">${ok ? "✓" : i + 1}</span>
+        <div class="grow"><b>${t(key)}</b><div class="small muted">${t(`${key}d`)}</div></div>
+        ${ok ? `<span class="small muted">${t("done")}</span>` : `<button class="${i === next ? "" : "ghost"}" data-step="${act}">${t("start")}</button>`}
+      </li>`).join("")}</ol>
+  </div>`;
+}
+
+async function homeTab() {
+  const el = $("tab-home");
+  const p = me();
+  if (!p) return (el.innerHTML = `<p class="muted">${t("noProducers")}</p>`);
+  const [stats, o] = await Promise.all([api("/api/analytics"), loadOrders()]);
+  const s = stats.find((x) => x.producerId === p.id);
+  const todo = [["orders", "newOrders"], ["questions", "questions"], ["reservations", "reservations"]];
+  el.innerHTML = `
+    <div class="dash-head"><h1>${esc(L(p.name))}</h1>
+      ${p.isSample ? `<span class="sample-badge">${t("sample")}</span>` : ""}
+      <span class="grow"></span>
+      <a class="btn ghost small" href="/p/${p.slug}?src=link" target="_blank">${t("visitorPage")} ↗</a>
+      ${hasCard(p) ? `<a class="btn ghost small" href="/card/${p.slug}" target="_blank">${t("printCard")} ↗</a>` : ""}</div>
+    ${checklist(p)}
+    <h2>${t("todoTitle")}</h2>
+    <div class="todo">${todo.map(([view, label]) => `
+      <button type="button" class="${o.open[view] && view !== "reservations" ? "attn" : ""}" data-view="${view}"><b>${o.open[view]}</b><span>${t(label)}</span></button>`).join("")}</div>
+    <div class="card">
+      <h2>${t("visitsTitle")}</h2>
+      <div class="kpis">
+        <div class="kpi"><b>${s.scans}</b><span>${t("kScans")}</span></div>
+        <div class="kpi"><b>${s.uniqueVisitors}</b><span>${t("kUnique")}</span></div>
+        <div class="kpi"><b>${s.returningVisitors}</b><span>${t("kReturn")}</span></div>
+      </div>
+      <h3>${t("sourcesTitle")}</h3>
+      ${sourceChart(s.bySrc)}
+    </div>
+    ${isStaff ? `<div class="card"><h2>${t("allProducers")}</h2>${producers.map((x) => {
+      const st = stats.find((y) => y.producerId === x.id);
+      const off = x.approved === false;
+      return `<div class="mini-row"><div class="grow"><strong>${esc(L(x.name))}</strong> ${off ? `<span class="pill open">${t("hidden")}</span>` : ""}
+          <div class="small muted">${t("rowStats", { scans: st?.scans ?? 0, orders: st?.inquiries ?? 0, products: x.products.length })}</div></div>
+        <button class="ghost small" data-open="${x.id}">${t("open")}</button>
+        <button class="ghost small" data-listed="${x.id}" data-show="${off ? 1 : ""}">${t(off ? "show" : "hide")}</button></div>`;
+    }).join("")}</div>` : ""}`;
+
+  el.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => {
+    if (b.dataset.step !== "product") return openSection(b.dataset.step);
+    adding = "speak";
+    go("products");
+  }));
+  el.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { orderView = b.dataset.view; go("orders"); }));
+  el.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { pick(b.dataset.open); go("home"); }));
+  // Staff moderation: hide or show a producer on the public homepage list.
+  el.querySelectorAll("[data-listed]").forEach((b) => (b.onclick = () => attempt(async () => {
+    const on = Boolean(b.dataset.show);
+    await patch(`/api/producers/${b.dataset.listed}`, { approved: on });
+    toast(t(on ? "shownToast" : "hiddenToast"));
+    await loadAll();
+    await homeTab();
+  })));
+}
+
+// ---------- Orders: orders, reservations and questions in one place ----------
 const isPhone = (c) => /^\+?[\d\s()-]{7,}$/.test(c);
+const isEmail = (c) => /^\S+@\S+\.\S+$/.test(c);
 // wa.me needs the international number: 050 123 4567 → 971501234567, 00971… → 971…
 function waNumber(c) {
   let d = String(c).replace(/[^\d]/g, "");
@@ -463,7 +212,12 @@ function waNumber(c) {
   else if (/^05\d{8}$/.test(d)) d = `971${d.slice(1)}`;
   return d;
 }
-// Ready-written reply to an order, in the visitor's language.
+function contactLink(contact, subject, text) {
+  if (isPhone(contact)) return `https://wa.me/${waNumber(contact)}?text=${encodeURIComponent(text)}`;
+  if (isEmail(contact)) return `mailto:${encodeURIComponent(contact)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  return null;
+}
+// Ready-written messages are in the visitor's language, not the dashboard's.
 function replyText(r) {
   const p = producers.find((x) => x.id === r.producerId);
   const product = p?.products.find((x) => x.id === r.productId);
@@ -472,32 +226,8 @@ function replyText(r) {
     const what = product ? `${r.quantity} × ${product.name.ar || product.name.en}` : "طلبك";
     return `مرحباً${name}! معك ${p?.name.ar || p?.name.en || ""}. شكراً على طلبك (${what}). لنؤكد السعر والتوصيل هنا.`;
   }
-  const what = product ? `${r.quantity} × ${product.name.en}` : "your inquiry";
-  return `Hello${name}! This is ${p?.name.en ?? ""}. Thank you for your order (${what}). Let's confirm the price and delivery here.`;
-}
-// Demand per product from the waiting list: people waiting and units reserved.
-function demandSummary(p, rows) {
-  const byProduct = new Map();
-  for (const s of rows.filter((x) => x.status === "waiting")) {
-    const d = byProduct.get(s.productId ?? "") ?? { people: 0, units: 0 };
-    d.people += 1;
-    d.units += s.quantity ?? 0;
-    byProduct.set(s.productId ?? "", d);
-  }
-  if (!byProduct.size) return "";
-  const tiles = [...byProduct.entries()]
-    .sort((a, b) => b[1].units - a[1].units || b[1].people - a[1].people)
-    .map(([id, d]) => {
-      const prod = id ? p.products.find((x) => x.id === id) : null;
-      const label = id ? prod?.name.en ?? "Product" : "Any product";
-      const ppl = `${d.people} ${d.people === 1 ? "person" : "people"}`;
-      return `<div class="kpi"><span>${esc(label)}</span><b>${d.units || d.people}</b>
-        <small>${d.units ? `reserved${prod?.size ? ` (× ${esc(prod.size)})` : ""} by ${ppl}` : `${ppl} waiting`}</small></div>`;
-    })
-    .join("");
-  return `<h3 style="margin:.8rem 0 .2rem">📊 Demand for the next harvest</h3>
-    <p class="small muted" style="margin:0">Plan what to pick, pack or make: visitors have already asked for this.</p>
-    <div class="kpis" style="margin:.6rem 0 1rem">${tiles}</div>`;
+  const what = product ? `${r.quantity} × ${product.name.en || product.name.ar}` : "your inquiry";
+  return `Hello${name}! This is ${p?.name.en || p?.name.ar || ""}. Thank you for your order (${what}). Let's confirm the price and delivery here.`;
 }
 function notifyText(s, p) {
   const url = `${location.origin}/p/${p.slug}`;
@@ -506,424 +236,556 @@ function notifyText(s, p) {
   if (s.quantity)
     return s.lang === "ar"
       ? `مرحباً! معك ${p.name.ar || p.name.en}. حجزت ${s.quantity} × ${product} من الحصاد الجديد، وهو جاهز الآن. رد على هذه الرسالة لتأكيد الطلب والتوصيل: ${url}`
-      : `Hello! This is ${p.name.en}. You reserved ${s.quantity} × ${product} from the new harvest, and it's ready now. Reply to confirm your order and delivery: ${url}`;
+      : `Hello! This is ${p.name.en || p.name.ar}. You reserved ${s.quantity} × ${product} from the new harvest, and it's ready now. Reply to confirm your order and delivery: ${url}`;
   return s.lang === "ar"
     ? `مرحباً! معك ${p.name.ar || p.name.en}. ${product} متوفر الآن من الحصاد الجديد. يمكنك الطلب بالرد على هذه الرسالة أو من هنا: ${url}`
-    : `Hello! This is ${p.name.en}. ${product} is available again from the new harvest. Reply to order, or visit: ${url}`;
+    : `Hello! This is ${p.name.en || p.name.ar}. ${product} is available again from the new harvest. Reply to order, or visit: ${url}`;
+}
+// Product name in the dashboard's language, falling back to what was stored with the order.
+function productName(row, fallback) {
+  const prod = producers.find((p) => p.id === row.producerId)?.products.find((x) => x.id === row.productId);
+  return L(prod?.name) || row.productName || t(fallback);
+}
+const ofWhom = (row) => (isStaff ? `<div class="small muted">${esc(nameOf(row.producerId))}</div>` : "");
+const folded = (key, rows, html) => (rows.length ? `<details class="fold"><summary>${t(key, { n: rows.length })}</summary>${rows.map(html).join("")}</details>` : "");
+const emptyCard = (key) => `<div class="card muted">${t(key)}</div>`;
+
+const NEXT_STATUS = { new: ["contacted", "markContacted"], contacted: ["closed", "markClosed"], closed: ["new", "reopen"] };
+function orderCard(r) {
+  const link = r.status !== "closed" && contactLink(r.contact, nameOf(r.producerId), replyText(r));
+  const [to, label] = NEXT_STATUS[r.status];
+  return `<article class="card order">
+    <div class="row"><strong class="grow">${esc(productName(r, "generalQ"))}${r.productId ? ` × ${r.quantity}` : ""}</strong><span class="pill ${r.status}">${t(`st_${r.status}`)}</span></div>
+    ${ofWhom(r)}
+    <div>${esc(r.customerName)} <bdi>${esc(r.contact)}</bdi></div>
+    ${r.message ? `<p class="quote" dir="auto">${esc(r.message)}</p>` : ""}
+    <div class="small muted">${when(r.createdAt)} · ${t(SOURCES[r.src] ?? "srcLink")}</div>
+    <div class="row acts">
+      ${link ? `<a class="btn green" target="_blank" rel="noopener" href="${esc(link)}" ${r.status === "new" ? `data-order="${r.id}" data-to="contacted"` : ""}>${t(isPhone(r.contact) ? "replyWhatsapp" : "replyEmail")} ↗</a>` : ""}
+      <button class="ghost" data-order="${r.id}" data-to="${to}">${t(label)}</button>
+    </div></article>`;
 }
 
-async function waitingTab() {
-  const el = document.getElementById("tab-waiting");
-  const subs = await api("/api/admin/subscriptions");
-  document.getElementById("waitCount").textContent = `(${subs.filter((s) => s.status === "waiting").length})`;
-  const groups = producers.map((p) => ({ p, rows: subs.filter((s) => s.producerId === p.id) })).filter((g) => g.rows.length);
-  el.innerHTML = `
-    <div class="card">
-      <h2>🔔 Waiting list</h2>
-      <p class="small muted">Visitors who asked to hear about new stock or the next harvest. Send each one a ready-written message in their language (WhatsApp or email), then mark them notified. Only staff can see these contacts.</p>
-    </div>
-    ${groups.map(({ p, rows }) => {
-      const backInStock = p.products.filter((x) => x.availability !== "out" && rows.some((s) => s.productId === x.id && s.status === "waiting"));
-      return `
-      <div class="card">
-        <div class="row"><h3 class="grow" style="margin:0">${esc(p.name.en)}</h3><span class="small muted">${rows.filter((s) => s.status === "waiting").length} waiting</span></div>
-        ${demandSummary(p, rows)}
-        ${backInStock.length ? `<div class="welcome-back" style="margin:.6rem 0">✅ Back in stock: ${backInStock.map((x) => esc(x.name.en)).join(", ")}. Time to tell the people waiting!</div>` : ""}
-        <table>
-          <tr><th>Contact</th><th>Wants</th><th>Language</th><th>Since</th><th>Status</th><th></th></tr>
-          ${rows.map((s) => {
-            const text = encodeURIComponent(notifyText(s, p));
-            const link = isPhone(s.contact)
-              ? `https://wa.me/${waNumber(s.contact)}?text=${text}`
-              : `mailto:${encodeURIComponent(s.contact)}?subject=${encodeURIComponent(p.name.en)}&body=${text}`;
-            return `<tr>
-              <td>${esc(s.contact)}</td>
-              <td>${esc(s.productName ?? "Any product")}${s.quantity ? ` <b>× ${s.quantity}</b>` : ""}</td>
-              <td>${s.lang === "ar" ? "العربية" : "English"}</td>
-              <td class="small">${when(s.createdAt)}</td>
-              <td><span class="pill ${s.status === "waiting" ? "open" : "contacted"}">${s.status}</span></td>
-              <td class="row" style="flex-wrap:nowrap">
-                <a class="btn small" target="_blank" rel="noopener" href="${link}" data-sent="${s.id}">${isPhone(s.contact) ? "WhatsApp" : "Email"} ↗</a>
-                <button class="ghost small" data-unsub="${s.id}" title="Remove">✕</button>
-              </td></tr>`;
-          }).join("")}
-        </table>
-      </div>`;
-    }).join("") || `<div class="card"><p class="muted">Nobody is waiting yet. Visitors can tap “Notify me” on a product page.</p></div>`}`;
+// Demand per product from the waiting list: people waiting and units reserved.
+function demandSummary(p, waiting) {
+  const byProduct = new Map();
+  for (const s of waiting) {
+    const d = byProduct.get(s.productId ?? "") ?? { people: 0, units: 0 };
+    d.people += 1;
+    d.units += s.quantity ?? 0;
+    byProduct.set(s.productId ?? "", d);
+  }
+  const back = p.products.filter((x) => x.availability !== "out" && byProduct.has(x.id));
+  return `<div class="card"><h3>${t("demandTitle")}</h3><p class="small muted">${t("demandLead")}</p>
+    <div class="kpis">${[...byProduct.entries()]
+      .sort((a, b) => b[1].units - a[1].units || b[1].people - a[1].people)
+      .map(([id, d]) => {
+        const people = d.people === 1 ? t("person") : t("people", { n: d.people });
+        const name = id ? L(p.products.find((x) => x.id === id)?.name) || t("none") : t("anyProduct");
+        return `<div class="kpi"><b>${d.units || d.people}</b><span>${esc(name)}</span><small>${t(d.units ? "reservedBy" : "waitingPeople", { people })}</small></div>`;
+      }).join("")}</div>
+    ${back.length ? `<div class="welcome-back">${t("backInStock", { names: back.map((x) => esc(L(x.name))).join(", ") })}</div>` : ""}</div>`;
+}
+function reservationCard(s) {
+  const p = producers.find((x) => x.id === s.producerId);
+  const link = p && contactLink(s.contact, L(p.name), notifyText(s, p));
+  return `<article class="card order">
+    <div class="row"><strong class="grow">${esc(productName(s, "anyProduct"))}${s.quantity ? ` × ${s.quantity}` : ""}</strong><span class="pill ${s.status === "waiting" ? "open" : "contacted"}">${t(`st_${s.status}`)}</span></div>
+    ${ofWhom(s)}
+    <div><bdi>${esc(s.contact)}</bdi></div>
+    <div class="small muted">${when(s.createdAt)} · ${s.lang === "ar" ? "العربية" : "English"}</div>
+    <div class="row acts">
+      ${link ? `<a class="btn green" target="_blank" rel="noopener" href="${esc(link)}" data-told="${s.id}">${t(isPhone(s.contact) ? "tellWhatsapp" : "tellEmail")} ↗</a>` : ""}
+      <button class="ghost" data-unsub="${s.id}">${t("remove")}</button>
+    </div></article>`;
+}
+function questionCard(q) {
+  const open = q.status === "open";
+  return `<form class="card order" data-question="${q.id}">
+    <div class="row"><strong class="grow" dir="auto">“${esc(q.question)}”</strong><span class="pill ${q.status}">${t(`st_${q.status}`)}</span></div>
+    ${ofWhom(q)}
+    <div class="small muted">${t("contactOf", { contact: `<bdi>${esc(q.contact || t("notGiven"))}</bdi>` })} · ${when(q.createdAt)}</div>
+    <label>${t("yourAnswer")}<textarea name="reply" rows="2" dir="auto" required>${esc(q.reply)}</textarea></label>
+    ${open ? `<label class="row check"><input type="checkbox" name="addToFacts" /> <span>${t("teach")}</span></label>` : ""}
+    <div class="row acts"><button>${t(open ? "markAnswered" : "save")}</button></div></form>`;
+}
 
-  el.querySelectorAll("[data-sent]").forEach((a) => a.addEventListener("click", async () => {
-    await api(`/api/admin/subscriptions/${a.dataset.sent}`, { method: "PATCH", body: { status: "notified" } });
-    setTimeout(waitingTab, 500);
+async function ordersTab() {
+  const el = $("tab-orders");
+  const o = await loadOrders();
+  const views = [["orders", "tabOrders"], ["reservations", "reservations"], ["questions", "questions"]];
+  let body;
+  if (orderView === "orders") {
+    const open = o.orders.filter((r) => r.status !== "closed");
+    body = (open.map(orderCard).join("") || emptyCard("noOrders")) + folded("completedN", o.orders.filter((r) => r.status === "closed"), orderCard);
+  } else if (orderView === "reservations") {
+    const waiting = o.reservations.filter((s) => s.status === "waiting");
+    body = producers.map((p) => {
+      const mine = waiting.filter((s) => s.producerId === p.id);
+      return mine.length ? (isStaff ? `<h2 class="who">${esc(L(p.name))}</h2>` : "") + demandSummary(p, mine) + mine.map(reservationCard).join("") : "";
+    }).join("") || emptyCard("noReservations");
+    body += folded("toldN", o.reservations.filter((s) => s.status !== "waiting"), reservationCard);
+  } else {
+    const open = o.questions.filter((q) => q.status === "open");
+    body = (open.length ? `<p class="muted">${t("questionsLead")}</p>${open.map(questionCard).join("")}` : emptyCard("noQuestions"))
+      + folded("answeredN", o.questions.filter((q) => q.status !== "open"), questionCard);
+  }
+  el.innerHTML = `<h1>${t("tabOrders")}</h1>
+    <div class="seg">${views.map(([v, label]) => `<button type="button" data-view="${v}" aria-pressed="${v === orderView}">${t(label)}${o.open[v] ? ` (${o.open[v]})` : ""}</button>`).join("")}</div>${body}`;
+
+  el.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { orderView = b.dataset.view; ordersTab(); }));
+  // Links open WhatsApp/email as usual; the status is updated alongside.
+  const redraw = (a) => (a.tagName === "A" ? setTimeout(ordersTab, 500) : ordersTab());
+  el.querySelectorAll("[data-order]").forEach((b) => b.addEventListener("click", () => attempt(async () => {
+    await patch(`/api/inquiries/${b.dataset.order}`, { status: b.dataset.to });
+    redraw(b);
+  })));
+  el.querySelectorAll("[data-told]").forEach((a) => a.addEventListener("click", () => attempt(async () => {
+    await patch(`/api/admin/subscriptions/${a.dataset.told}`, { status: "notified" });
+    redraw(a);
+  })));
+  el.querySelectorAll("[data-unsub]").forEach((b) => (b.onclick = () => {
+    if (confirm(t("confirmUnsub"))) attempt(async () => { await api(`/api/admin/subscriptions/${b.dataset.unsub}`, { method: "DELETE" }); await ordersTab(); });
   }));
-  el.querySelectorAll("[data-unsub]").forEach((b) => (b.onclick = async () => {
-    if (!confirm("Remove this person from the waiting list?")) return;
-    await api(`/api/admin/subscriptions/${b.dataset.unsub}`, { method: "DELETE" });
-    waitingTab();
+  el.querySelectorAll("[data-question]").forEach((f) => (f.onsubmit = (e) => {
+    e.preventDefault();
+    attempt(async () => {
+      await patch(`/api/handovers/${f.dataset.question}`, { reply: f.reply.value, status: "answered", addToFacts: Boolean(f.addToFacts?.checked) });
+      toast(t("saved"));
+      await loadAll();
+      await ordersTab();
+    });
   }));
 }
 
-async function producerTab() {
-  const el = document.getElementById("tab-producer");
-  if (!current) return (el.innerHTML = "<p class='muted'>Register a producer first.</p>");
-  const [p, pg] = await Promise.all([api(`/api/admin/producers/${current}`), api(`/api/admin/price-guide/${current}`)]);
-  const catOptions = (sel) =>
-    `<option value="">Auto (from name)</option>` +
-    Object.entries(pg.categories).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
+// ---------- Form fields ----------
+const input = (name, label, value = "", attrs = "") => `<label>${t(label)}<input name="${name}" value="${esc(value)}" ${attrs} /></label>`;
+const area = (name, label, value = "", attrs = 'rows="3"') => `<label>${t(label)}<textarea name="${name}" ${attrs}>${esc(value)}</textarea></label>`;
+const catOptions = (cats, sel) =>
+  `<option value="">${t("catAuto")}</option>` + Object.entries(cats).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(L(v))}</option>`).join("");
+
+// The same fields everywhere: checking a spoken draft, typing a new product, editing one.
+function productFields(cats, x = {}, note = "") {
+  return `<div class="grid2">
+    ${input("nameEn", "nameEn", x.name?.en, 'dir="ltr"')}${input("nameAr", "nameAr", x.name?.ar, 'dir="rtl"')}
+    ${input("price", "price", x.price ?? "", 'type="number" min="0" step="any" inputmode="decimal"')}
+    <label>${t("availability")}<select name="availability">${availOptions(x.availability)}</select></label>
+  </div>${note}
+  <div class="grid2">
+    ${input("size", "size", x.size, `maxlength="24" placeholder="${t("sizeHint")}"`)}
+    <label>${t("category")}<select name="category">${catOptions(cats, x.category)}</select></label>
+    ${area("descEn", "descEn", x.description?.en, 'rows="2" dir="ltr"')}${area("descAr", "descAr", x.description?.ar, 'rows="2" dir="rtl"')}
+  </div>`;
+}
+// One language is enough: the other shows the same text until someone translates it.
+const both = (en, ar) => ({ en: en.trim() || ar.trim(), ar: ar.trim() || en.trim() });
+function readName(f) {
+  const name = both(f.nameEn.value, f.nameAr.value);
+  if (!name.en) throw new Error(t("needName"));
+  return name;
+}
+const readProduct = (f) => ({
+  name: readName(f), description: both(f.descEn.value, f.descAr.value),
+  price: f.price.value, availability: f.availability.value, category: f.category.value, size: f.size.value.trim(),
+});
+
+// ---------- Products ----------
+function priceLine(g) {
+  if (g?.status !== "ok") return `<span class="small muted">${t({ "no-category": "pgNoCat", "no-price": "pgNoPrice" }[g?.status] ?? "pgFew")}</span>`;
+  // Your price (dot) against other producers' lowest–highest (band) and middle price (tick).
+  const lo = Math.min(g.min, g.value), span = Math.max(g.max, g.value) - lo || 1;
+  const pos = (v) => `${((v - lo) / span) * 100}%`;
+  const unit = t(g.unit === "kg" ? "perKg" : "perItem");
+  return `<div class="pg-range" dir="ltr"><span class="pg-band" style="left:${pos(g.min)};right:calc(100% - ${pos(g.max)})"></span>
+      <span class="pg-median" style="left:${pos(g.median)}"></span><span class="pg-you" style="left:${pos(g.value)}"></span></div>
+    <div class="small"><b>${t({ above: "pgAbove", below: "pgBelow", typical: "pgTypical" }[g.position], { n: Math.abs(g.diffPct) })}</b>
+      <span class="muted">· ${t("pgOthers", { min: g.min, max: g.max, unit })}</span></div>`;
+}
+
+async function productsTab() {
+  const el = $("tab-products");
+  const p = me();
+  if (!p) return (el.innerHTML = `<p class="muted">${t("noProducers")}</p>`);
+  const pg = await api(`/api/admin/price-guide/${p.id}`);
+  if (adding) return adding === "speak" ? speakView(el, p, pg) : typeView(el, p, pg);
+
   el.innerHTML = `
-    <div class="card row">
-      <label style="margin:0">Producer</label>
-      <select id="pick" style="width:auto">${producers.map((x) => `<option value="${x.id}" ${x.id === current ? "selected" : ""}>${esc(x.name.en)}</option>`).join("")}</select>
-      <span class="grow"></span>
-      <a class="btn ghost" href="/p/${p.slug}?src=link" target="_blank">Open visitor page</a>
-      <a class="btn" href="/card/${p.slug}" target="_blank">Print Living Card</a>
-    </div>
+    <div class="dash-head"><h1 class="grow">${t("tabProducts")}</h1><button class="big" id="addBtn">${t("addProduct")}</button></div>
+    ${p.products.length ? "" : emptyCard("noProducts")}
+    ${p.products.map((x) => `
+      <article class="card item">
+        <label class="thumb" title="${t("addPhoto")}">
+          ${x.image ? `<img src="${esc(x.image)}" alt="${t("photoAlt")}">` : `<small>${t("addPhoto")}</small>`}
+          <input type="file" class="vh" accept="image/png,image/jpeg,image/webp" data-photo="${x.id}" aria-label="${t("addPhoto")}" /></label>
+        <div class="grow"><strong>${esc(L(x.name))}</strong><div>${x.price > 0 ? `${x.price} ${t("aed")}` : t("noPrice")}${x.size ? ` <span class="muted">/ <bdi>${esc(x.size)}</bdi></span>` : ""}</div></div>
+        <select data-avail="${x.id}" aria-label="${t("availability")}" class="${x.availability}">${availOptions(x.availability)}</select>
+        <details class="edit"><summary>${t("edit")}</summary>
+          <form data-edit="${x.id}">${productFields(pg.categories, x)}
+            <div class="row acts"><button>${t("save")}</button><button type="button" class="ghost danger" data-del="${x.id}">${t("del")}</button></div></form></details>
+      </article>`).join("")}
+    ${p.products.length ? `<details class="card adv"><summary><b>${t("priceGuide")}</b></summary>
+      <p class="small muted">${t("pgLead", { n: pg.minPeers })}</p>
+      ${p.products.map((x) => `<div class="pg-row"><strong>${esc(L(x.name))}</strong>${priceLine(pg.guide[x.id])}</div>`).join("")}</details>` : ""}`;
 
-    <div class="grid2">
-      <form class="card adv" id="profileForm">
-        <h2>Profile</h2>
-        <div class="row" style="align-items:flex-start">
-          <img src="/qr/${p.slug}.svg?src=card" alt="QR" width="110" height="110" />
-          <div class="small muted grow">Unique QR → <code>/p/${p.slug}</code><br>Card and packaging QR codes open the same page; scans are tracked separately.</div>
-        </div>
-        <div class="grid2">
-          <div><label>Name (EN)</label><input name="nameEn" value="${esc(p.name.en)}" /></div>
-          <div><label>Name (AR)</label><input name="nameAr" dir="rtl" value="${esc(p.name.ar)}" /></div>
-        </div>
-        <label>WhatsApp (digits only)</label><input name="whatsapp" value="${esc(p.whatsapp)}" />
-        <label class="row" style="margin-top:.6rem;color:var(--ink)"><input type="checkbox" name="podMaker" ${p.podMaker ? "checked" : ""} style="width:auto" />
-          Show the 💜 “Made by a Person of Determination” badge <span class="small muted">(only with the producer’s own consent)</span></label>
-        <label>Meet-the-maker video URL (MP4 or YouTube)</label><input name="videoUrl" value="${esc(p.videoUrl)}" />
-        <label>Story (EN)</label><textarea name="storyEn" rows="3">${esc(p.story.en)}</textarea>
-        <label>Story (AR)</label><textarea name="storyAr" rows="3" dir="rtl">${esc(p.story.ar)}</textarea>
-        <h3 style="margin-top:1rem">Visitor info</h3>
-        <p class="small muted">Shown as quick-info tiles at the top of the visitor page. Leave blank to hide a tile.</p>
-        <div class="grid2">
-          <div><label>Location</label><input name="location" value="${esc(p.location ?? "")}" /></div>
-          <div><label>Google Maps link (optional)</label><input name="mapsUrl" placeholder="https://maps.app.goo.gl/…" value="${esc(p.mapsUrl ?? "")}" /></div>
-          <div><label>Farm visits (EN)</label><input name="visitEn" placeholder="e.g. Visits by appointment, Fri–Sat" value="${esc(p.visitInfo?.en ?? "")}" /></div>
-          <div><label>Farm visits (AR)</label><input name="visitAr" dir="rtl" value="${esc(p.visitInfo?.ar ?? "")}" /></div>
-          <div><label>Delivery & collection (EN)</label><input name="deliveryEn" placeholder="e.g. UAE delivery, or collect in Liwa" value="${esc(p.delivery?.en ?? "")}" /></div>
-          <div><label>Delivery & collection (AR)</label><input name="deliveryAr" dir="rtl" value="${esc(p.delivery?.ar ?? "")}" /></div>
-          <div><label>Season (EN)</label><input name="seasonEn" placeholder="e.g. Fresh harvest June–August" value="${esc(p.season?.en ?? "")}" /></div>
-          <div><label>Season (AR)</label><input name="seasonAr" dir="rtl" value="${esc(p.season?.ar ?? "")}" /></div>
-        </div>
-        <label>Approved facts for the AI assistant (one per line)</label>
-        <textarea name="facts" rows="7">${esc(p.approvedFacts.join("\n"))}</textarea>
-        <p class="small muted">The assistant answers only from these lines and the product list. Anything else goes to the Connector inbox.</p>
-        <button>Save profile</button>
-      </form>
+  $("addBtn").onclick = () => { adding = "speak"; go("products"); };
+  const refresh = async (msg) => { toast(msg); await loadAll(); await productsTab(); };
+  el.querySelectorAll("[data-photo]").forEach((i) => (i.onchange = () => i.files[0] && attempt(async () => {
+    toast(t("uploading"));
+    await uploadMedia(p, "productImage", await shrinkImage(i.files[0], 1280), "image/jpeg", i.dataset.photo);
+    await refresh(t("photoSaved"));
+  })));
+  el.querySelectorAll("[data-avail]").forEach((s) => (s.onchange = () => attempt(async () => {
+    await patch(`/api/products/${s.dataset.avail}`, { availability: s.value });
+    await refresh(t("stockSaved"));
+  })));
+  el.querySelectorAll("[data-edit]").forEach((f) => (f.onsubmit = (e) => {
+    e.preventDefault();
+    attempt(async () => { await patch(`/api/products/${f.dataset.edit}`, readProduct(f)); await refresh(t("saved")); });
+  }));
+  el.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => {
+    if (confirm(t("confirmDel"))) attempt(async () => { await api(`/api/products/${b.dataset.del}`, { method: "DELETE" }); await refresh(t("saved")); });
+  }));
+}
 
-      <div class="card">
-        <h2>Products & availability</h2>
-        <table>
-          <tr><th>Photo</th><th>Product</th><th>Price</th><th>Availability</th><th></th></tr>
-          ${p.products
-            .map(
-              (x) => `<tr>
-            <td><label class="thumb" title="Upload a photo (PNG, JPG or WebP, max 5 MB)">
-              ${x.image ? `<img src="${esc(x.image)}" alt="">` : "📷"}
-              <input type="file" accept="image/png,image/jpeg,image/webp" data-photo="${x.id}" hidden></label></td>
-            <td>${esc(x.name.en)}<div class="small muted" dir="rtl">${esc(x.name.ar)}</div></td>
-            <td>${x.price} ${esc(x.currency)}</td>
-            <td><select data-avail="${x.id}">${Object.entries(AV).map(([k, v]) => `<option value="${k}" ${k === x.availability ? "selected" : ""}>${v}</option>`).join("")}</select></td>
-            <td><button class="ghost small" data-del="${x.id}">✕</button></td></tr>`,
-            )
-            .join("")}
-        </table>
-        <form id="productForm" class="adv" style="margin-top:1rem">
-          <h3>Add product</h3>
-          <div class="grid2">
-            <div><label>Name (EN) *</label><input name="nameEn" required /></div>
-            <div><label>Name (AR)</label><input name="nameAr" dir="rtl" /></div>
-            <div><label>Description (EN)</label><input name="descEn" /></div>
-            <div><label>Description (AR)</label><input name="descAr" dir="rtl" /></div>
-            <div><label>Price (AED)</label><input name="price" type="number" min="0" step="0.5" /></div>
-            <div><label>Availability</label><select name="availability">${Object.entries(AV).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
-            <div><label>Category (for the price guide)</label><select name="category">${catOptions("")}</select></div>
-            <div><label>Size (e.g. 1 kg, 500 g, 750 ml)</label><input name="size" placeholder="leave empty for per-item" /></div>
-          </div>
-          <p><button>Add product</button></p>
-        </form>
-      </div>
-    </div>
+const addHead = (title, other, label) => `
+  <p><button type="button" class="link" id="listBtn">${t("backToList")}</button></p>
+  <div class="dash-head"><h1 class="grow">${t(title)}</h1><button type="button" class="link" id="otherBtn" data-to="${other}">${t(label)}</button></div>`;
+function wireAddHead() {
+  $("listBtn").onclick = () => { adding = null; go("products"); };
+  $("otherBtn").onclick = (e) => { adding = e.target.dataset.to; go("products"); };
+}
+async function publishedNow() {
+  toast(t("published"));
+  adding = null;
+  await loadAll();
+  // Still setting up? Back to the checklist for the next step.
+  await go(hasStory(me()) && hasCard(me()) ? "products" : "home");
+}
 
-    <div class="card adv">
-      <div class="row"><h2 class="grow" style="margin:0">Price guide <span class="pill closed">🔒 private</span></h2>
-        <span class="small muted">Only you and Connectors see this. Visitors never do.</span></div>
-      <p class="small muted">Compares each product with the same category from other Dhafra Connect producers, per kg (or per item when there's no size). Shown only when at least ${pg.minPeers} other producers sell that category, so no single competitor's price is revealed.</p>
-      <table class="pg-table">
-        <tr><th>Product</th><th>Category</th><th>Size</th><th>Your price</th><th>Other producers</th></tr>
-        ${p.products.map((x) => `<tr>
-          <td>${esc(x.name.en)}<div class="small muted">${x.price} ${esc(x.currency)}</div></td>
-          <td><select data-cat="${x.id}">${catOptions(x.category)}</select>
-            ${!x.category && pg.guide[x.id]?.category ? `<div class="small muted">auto: ${esc(pg.guide[x.id].categoryLabel)}</div>` : ""}</td>
-          <td><input data-size="${x.id}" value="${esc(x.size ?? "")}" placeholder="auto" style="width:6.5rem" /></td>
-          ${priceGuideCells(pg.guide[x.id])}
-        </tr>`).join("")}
-      </table>
-    </div>
+function typeView(el, p, pg) {
+  el.innerHTML = `${addHead("addProduct", "speak", "preferSpeaking")}
+    <form class="card" id="typeForm">${productFields(pg.categories)}<p><button class="big">${t("publish")}</button></p></form>`;
+  wireAddHead();
+  $("typeForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button.big");
+    btn.disabled = true;
+    const ok = await attempt(() => {
+      const body = readProduct(e.target);
+      return api(`/api/producers/${p.id}/products`, { body });
+    });
+    if (ok) return attempt(publishedNow);
+    btn.disabled = false;
+  };
+}
 
-    <div class="card adv">
-      <h2>Media, subtitles & AR</h2>
-      <div class="grid2">
-        <div>
-          <h3>1 · Meet-the-maker video</h3>
-          <p class="small muted">Upload an MP4 (max 80 MB, about 30–60 s, landscape 16:9). For AR the video must be uploaded here; YouTube links only work on the regular page.</p>
-          <p class="small">${p.videoUrl ? `Current: <a href="${esc(p.videoUrl)}" target="_blank">${esc(p.videoUrl.split("?")[0])}</a>` : "No video yet."}</p>
-          <input type="file" id="videoFile" accept="video/mp4,video/webm,video/quicktime" />
-          <p><button id="videoUpload" class="ghost">Upload video</button></p>
-          <h3>Sign-language version (optional)</h3>
-          <p class="small muted">The same story told in Emirati/Arabic sign language. Visitors get a “🤟 Sign language version” button.</p>
-          <p class="small">${p.media.signVideo ? "Sign-language video added ✓" : "None yet."}</p>
-          <input type="file" id="signFile" accept="video/mp4,video/webm,video/quicktime" />
-          <p><button id="signUpload" class="ghost">Upload sign-language video</button></p>
+// Speak & Snap: photo + voice → listing (for producers who can't easily type).
+const emptySnap = () => ({ photo: null, preview: "", transcript: "", draft: null, market: null, mode: "", lang: dashLang() });
+let snap = null;
 
-          <h3>2 · Subtitles (WebVTT)</h3>
-          <p class="small muted">One cue per block: a time range, then the line. Example:<br><code>00:00.000 --> 00:04.000</code><br><code>Welcome to our farm in Liwa.</code></p>
-          <label>English</label><textarea id="subEn" rows="5" placeholder="00:00.000 --> 00:04.000&#10;Welcome to our farm.">${esc(p.subtitles.en)}</textarea>
-          <label>Arabic</label><textarea id="subAr" rows="5" dir="rtl" placeholder="00:00.000 --> 00:04.000&#10;أهلاً بكم في مزرعتنا.">${esc(p.subtitles.ar)}</textarea>
-          <p><button id="subSave" class="ghost">Save subtitles</button></p>
-        </div>
-        <div>
-          <h3>3 · Card artwork (optional)</h3>
-          <p class="small muted">A detailed photo works best (dates on the palm, the producer at work). Leave it empty to use the producer's own Sadu-weave pattern.</p>
-          <input type="file" id="artFile" accept="image/png,image/jpeg,image/webp" />
-          <p class="row"><button id="artUpload" class="ghost">Upload artwork</button>
-            ${p.media.artwork ? `<span class="small muted">Artwork set ✓</span>` : ""}</p>
-
-          <h3>4 · Build AR target</h3>
-          <p class="small muted">Draws the card front, compiles it into a MindAR tracking target in this browser (about 10–60 s), and saves both. <b>Re-print the card after rebuilding.</b></p>
-          <canvas id="preview" style="width:100%;border-radius:10px;border:1px solid var(--line)"></canvas>
-          <p class="row">
-            <button id="arBuild" class="green">Build AR target</button>
-            <span class="small" id="arStatus">${p.media.arMind ? `AR ready ✓ (built ${new Date(p.media.arBuiltAt).toLocaleString()})` : "Not built yet"}</span>
-          </p>
-          <progress id="arProgress" max="100" value="0" class="hidden" style="width:100%"></progress>
-          ${p.media.arMind ? `<p class="small"><a href="/ar/${p.slug}" target="_blank">Open AR view →</a> (needs HTTPS + camera on a phone)</p>` : ""}
+function speakView(el, p, pg) {
+  snap ??= emptySnap();
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const d = snap.draft;
+  const keep = () => (snap.transcript = $("snapText").value);
+  const draftProduct = d && {
+    name: { en: d.name_en, ar: d.name_ar }, description: { en: d.description_en, ar: d.description_ar },
+    category: d.category, size: d.size, price: d.price_aed || (snap.market ? Math.round(snap.market.median) : ""),
+  };
+  const marketNote = snap.market
+    ? `<p class="small muted">${t("market", { min: snap.market.min, max: snap.market.max, n: snap.market.peerCount })} ${d?.price_aed ? "" : t("marketFilled")}</p>`
+    : "";
+  el.innerHTML = `${addHead("snapTitle", "type", "preferTyping")}
+    <p class="muted">${t("snapLead")}</p>
+    <div class="card snap">
+      <div class="snap-steps">
+        <label class="snap-btn">
+          ${snap.preview ? `<img src="${snap.preview}" alt="${t("photoAlt")}">` : `<span class="snap-ico" aria-hidden="true">📷</span>`}
+          <b>1 · ${t(snap.preview ? "changePhoto" : "takePhoto")}</b>
+          <input type="file" class="vh" id="snapPhoto" accept="image/*" capture="environment" aria-label="${t("takePhoto")}" />
+        </label>
+        <div class="snap-btn ${SR ? "" : "disabled"}">
+          <span class="snap-ico" id="micIco" aria-hidden="true">🎤</span>
+          <b>2 · ${t("speak")}</b>
+          ${SR ? `<div class="seg"><button type="button" data-snaplang="ar" aria-pressed="${snap.lang === "ar"}">العربية</button><button type="button" data-snaplang="en" aria-pressed="${snap.lang === "en"}">English</button></div>
+          <button type="button" class="big" id="snapMic">${t("tapTalk")}</button>` : `<span class="small">${t("noVoice")}</span>`}
         </div>
       </div>
-    </div>`;
+      <label>${t("youSaid")}<textarea id="snapText" rows="3" dir="auto" placeholder="${t("snapExample")}">${esc(snap.transcript)}</textarea></label>
+      <p><button class="big wide-btn" id="snapGo">3 · ${t("createListing")}</button></p>
+    </div>
+    ${d ? `
+    <form class="card snap-draft" id="snapForm">
+      <div class="row"><h2 class="grow">${t("checkTitle")}</h2><span class="pill ${snap.mode === "gemini" ? "contacted" : "open"}">${t(snap.mode === "gemini" ? "byAi" : "byOffline")}</span></div>
+      ${productFields(pg.categories, draftProduct, marketNote)}
+      ${d.approved_fact ? `<label class="row check"><input type="checkbox" name="addFact" checked /> <span dir="auto">${t("teachFact", { fact: esc(d.approved_fact) })}</span></label>` : ""}
+      <p class="row"><button class="big green">${t("publish")}</button><button type="button" class="ghost" id="snapReset">${t("startOver")}</button></p>
+    </form>` : ""}`;
+  wireAddHead();
+
+  $("snapPhoto").onchange = (e) => e.target.files[0] && attempt(async () => {
+    keep();
+    snap.photo = await shrinkImage(e.target.files[0], 1280);
+    snap.preview = URL.createObjectURL(snap.photo);
+    speakView(el, p, pg);
+  });
+  el.querySelectorAll("[data-snaplang]").forEach((b) => (b.onclick = () => { keep(); snap.lang = b.dataset.snaplang; speakView(el, p, pg); }));
+  const mic = $("snapMic");
+  const listen = () => {
+    const rec = new SR();
+    rec.lang = snap.lang === "ar" ? "ar-AE" : "en-US";
+    rec.interimResults = true;
+    rec.continuous = true;
+    const box = $("snapText");
+    const before = box.value ? box.value + " " : "";
+    mic.textContent = t("listening");
+    $("micIco").classList.add("listening");
+    rec.onresult = (ev) => { box.value = before + [...ev.results].map((r) => r[0].transcript).join(" "); };
+    rec.onend = () => { mic.textContent = t("talkAgain"); mic.onclick = listen; $("micIco")?.classList.remove("listening"); };
+    rec.onerror = (ev) => {
+      if (ev.error === "aborted") return;
+      const key = `mic_${ev.error}`, msg = t(key);
+      toast(msg !== key ? msg : t("micError", { error: ev.error }), 7000);
+      if (ev.error !== "no-speech") box.focus();
+    };
+    mic.onclick = () => rec.stop();
+    try { rec.start(); } catch { rec.onend(); }
+  };
+  if (mic) mic.onclick = listen;
+
+  $("snapGo").onclick = async (e) => {
+    keep();
+    if (!snap.transcript.trim() && !snap.photo) return toast(t("snapNeed"));
+    e.target.disabled = true;
+    e.target.textContent = t("writing");
+    const ok = await attempt(async () => {
+      const small = snap.photo ? await shrinkImage(snap.photo, 1024) : null;
+      const r = await api(`/api/admin/listing-draft/${p.id}`, {
+        body: { transcript: snap.transcript.trim(), imageBase64: small ? await blobToBase64(small) : "", imageType: "image/jpeg" },
+      });
+      Object.assign(snap, { draft: r.draft, market: r.market, mode: r.draft.mode });
+    });
+    if (!$("snapGo")) return; // they moved on while waiting
+    speakView(el, p, pg);
+    if (ok) $("snapForm").scrollIntoView({ behavior: "smooth" });
+  };
+  if (!d) return;
+  $("snapReset").onclick = () => { snap = emptySnap(); go("products"); };
+  $("snapForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const btn = f.querySelector("button.green");
+    btn.disabled = true;
+    let made;
+    if (!(await attempt(async () => { made = await api(`/api/producers/${p.id}/products`, { body: readProduct(f) }); }))) {
+      btn.disabled = false;
+      return;
+    }
+    // The product exists now; a photo or fact that fails can be added later from the list.
+    const { photo, draft } = snap;
+    snap = emptySnap();
+    if (photo) await attempt(() => uploadMedia(p, "productImage", photo, "image/jpeg", made.id));
+    if (f.addFact?.checked) await attempt(() => patch(`/api/producers/${p.id}`, { approvedFacts: [...p.approvedFacts, draft.approved_fact] }));
+    attempt(publishedNow);
+  };
+}
+
+// ---------- My page: one section at a time, each with its own Save ----------
+async function openSection(id) {
+  openSections.clear();
+  openSections.add(id);
+  await go("page");
+  $(`sec-${id}`)?.scrollIntoView({ behavior: "smooth" });
+}
+
+const VIDEO = "video/mp4,video/webm,video/quicktime";
+const section = (id, title, ok, html, cls = "") => `
+  <details class="card sec ${cls}" id="sec-${id}" data-sec="${id}" ${openSections.has(id) ? "open" : ""}>
+    <summary><span class="tick ${ok ? "ok" : ""}" aria-hidden="true">${ok ? "✓" : ""}</span><span class="grow"><b>${t(title)}</b><span class="small muted">${t(`${title}D`)}</span></span></summary>
+    <div class="sec-body">${html}</div></details>`;
+const uploadRow = (kind, accept, label) =>
+  `<form data-upload="${kind}" class="row"><input type="file" class="grow" accept="${accept}" aria-label="${t(label)}" /><button class="ghost">${t(label)}</button></form>`;
+const pair = (key, v) => `${input(`${key}En`, `${key}En`, v?.en, `dir="ltr" placeholder="${t(`${key}Ex`)}"`)}${input(`${key}Ar`, `${key}Ar`, v?.ar, 'dir="rtl"')}`;
+
+async function pageTab() {
+  const el = $("tab-page");
+  if (!me()) return (el.innerHTML = `<p class="muted">${t("noProducers")}</p>`);
+  const p = await api(`/api/admin/producers/${current}`);
+  el.innerHTML = `
+    <div class="dash-head"><h1 class="grow">${t("tabPage")}</h1><a class="btn ghost small" href="/p/${p.slug}?src=link" target="_blank">${t("visitorPage")} ↗</a></div>
+
+    ${section("story", "secStory", hasStory(p), `<form id="storyForm">
+      <div class="grid2">${input("nameEn", "nameEn", p.name.en, 'dir="ltr"')}${input("nameAr", "nameAr", p.name.ar, 'dir="rtl"')}
+        ${input("taglineEn", "taglineEn", p.tagline?.en, 'dir="ltr"')}${input("taglineAr", "taglineAr", p.tagline?.ar, 'dir="rtl"')}
+        ${area("storyEn", "storyEn", p.story.en, 'rows="5" dir="ltr"')}${area("storyAr", "storyAr", p.story.ar, 'rows="5" dir="rtl"')}
+        ${input("whatsapp", "whatsapp", p.whatsapp, 'type="tel" dir="ltr" placeholder="050 123 4567"')}</div>
+      <label class="row check"><input type="checkbox" name="podMaker" ${p.podMaker ? "checked" : ""} /> <span>${t("pod")}. ${t("podNote")}</span></label>
+      <p><button>${t("save")}</button></p></form>`)}
+
+    ${section("video", "secVideo", Boolean(p.videoUrl), `
+      <p class="muted">${t("videoLead")}</p>
+      <p>${p.videoUrl ? `${t("videoHave")} <a href="${esc(p.videoUrl)}" target="_blank" rel="noopener">${t("watch")}</a>` : t("videoNone")}</p>
+      ${uploadRow("video", VIDEO, "uploadVideo")}
+      <form id="videoForm" class="adv">${input("videoUrl", "videoUrl", p.videoUrl, 'dir="ltr"')}<p><button class="ghost">${t("save")}</button></p></form>`)}
+
+    ${section("card", "secCard", hasCard(p), `
+      <p class="muted">${t("cardLead")}</p>
+      <canvas id="preview" class="card-preview"></canvas>
+      <p id="arStatus" role="status">${hasCard(p) ? t("cardReady") : ""}</p>
+      <progress id="arProgress" max="100" value="0" class="hidden"></progress>
+      <div class="row acts">
+        ${hasCard(p) ? `<a class="btn big" href="/card/${p.slug}" target="_blank">${t("printCard")} ↗</a><a class="btn ghost" href="/ar/${p.slug}" target="_blank">${t("arView")} ↗</a>` : ""}
+        <button id="arBuild" class="${hasCard(p) ? "ghost" : "big"}">${t(hasCard(p) ? "cardRebuild" : "cardBuild")}</button>
+      </div>
+      ${hasCard(p) ? `<p class="small muted">${t("cardReprint")}</p>` : ""}
+      <details class="more adv"><summary>${t("artTitle")}</summary><p class="small muted">${t("artLead")} ${p.media.artwork ? t("artSet") : ""}</p>${uploadRow("artwork", "image/png,image/jpeg,image/webp", "uploadArt")}</details>`)}
+
+    ${section("facts", "secFacts", p.approvedFacts.length > 0, `<form id="factsForm">
+      <p class="muted">${t("factsLead")}</p>
+      <textarea name="facts" rows="8" dir="auto" aria-label="${t("secFacts")}" placeholder="${t("factsEx")}">${esc(p.approvedFacts.join("\n"))}</textarea>
+      <p><button>${t("save")}</button></p></form>`)}
+
+    ${section("visit", "secVisit", Boolean(L(p.visitInfo) || L(p.delivery) || L(p.season)), `<form id="visitForm">
+      <div class="grid2">${input("location", "location", p.location)}${input("mapsUrl", "maps", p.mapsUrl, 'dir="ltr" placeholder="https://maps.app.goo.gl/…"')}
+        ${pair("visit", p.visitInfo)}${pair("delivery", p.delivery)}${pair("season", p.season)}</div>
+      <p><button>${t("save")}</button></p></form>`)}
+
+    ${section("more", "secMore", Boolean(p.subtitles.en || p.subtitles.ar || p.media.signVideo), `<form id="subsForm">
+      <p class="muted">${t("subsLead")}</p>
+      <div class="grid2">${area("subEn", "subsEn", p.subtitles.en, 'rows="6" dir="ltr" placeholder="00:00.000 --> 00:04.000&#10;Welcome to our farm."')}${area("subAr", "subsAr", p.subtitles.ar, 'rows="6" dir="auto" placeholder="00:00.000 --> 00:04.000&#10;أهلاً بكم في مزرعتنا."')}</div>
+      <p><button>${t("save")}</button></p></form>
+      <p class="muted">${t(p.media.signVideo ? "signHave" : "signLead")}</p>${uploadRow("signVideo", VIDEO, "uploadSign")}`, "adv")}`;
+
+  el.querySelectorAll("[data-sec]").forEach((d) => d.addEventListener("toggle", () => (d.open ? openSections.add(d.dataset.sec) : openSections.delete(d.dataset.sec))));
+  const refresh = async (msg) => { toast(msg); await loadAll(); await pageTab(); };
+  const saves = (id, read) => ($(id).onsubmit = (e) => {
+    e.preventDefault();
+    attempt(async () => { await patch(`/api/producers/${p.id}`, read(e.target)); await refresh(t("saved")); });
+  });
+  const two = (f, k) => ({ en: f[`${k}En`].value.trim(), ar: f[`${k}Ar`].value.trim() });
+  saves("storyForm", (f) => ({ name: readName(f), tagline: two(f, "tagline"), story: two(f, "story"), whatsapp: f.whatsapp.value, podMaker: f.podMaker.checked }));
+  saves("videoForm", (f) => ({ videoUrl: f.videoUrl.value.trim() }));
+  saves("factsForm", (f) => ({ approvedFacts: f.facts.value.split("\n") }));
+  saves("visitForm", (f) => ({ location: f.location.value.trim(), mapsUrl: f.mapsUrl.value.trim(), visitInfo: two(f, "visit"), delivery: two(f, "delivery"), season: two(f, "season") }));
+  saves("subsForm", (f) => ({ subtitles: { en: f.subEn.value, ar: f.subAr.value } }));
+  el.querySelectorAll("[data-upload]").forEach((f) => (f.onsubmit = async (e) => {
+    e.preventDefault();
+    const file = f.querySelector("input").files[0];
+    if (!file) return toast(t("chooseFile"));
+    const btn = f.querySelector("button");
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = t("uploading");
+    if (await attempt(() => uploadMedia(p, f.dataset.upload, file))) return refresh(t("uploaded"));
+    btn.disabled = false;
+    btn.textContent = label;
+  }));
 
   const { drawCardFront } = await import("/cardart.js");
-  const preview = document.getElementById("preview");
+  const preview = $("preview");
   drawCardFront(preview, p).catch(() => {});
-
-  const upload = (kind, blob, type, productId) => uploadMedia(p, kind, blob, type, productId);
-  const uploadButton = (btnId, inputId, kind) => {
-    document.getElementById(btnId).onclick = async (e) => {
-      const file = document.getElementById(inputId).files[0];
-      if (!file) return toast("Choose a file first");
-      e.target.disabled = true;
-      e.target.textContent = "Uploading…";
-      try {
-        await upload(kind, file);
-        toast("Uploaded");
-        await loadAll();
-        producerTab();
-      } catch (err) {
-        toast(err.message);
-        e.target.disabled = false;
-        e.target.textContent = "Retry upload";
-      }
-    };
-  };
-  uploadButton("videoUpload", "videoFile", "video");
-  uploadButton("signUpload", "signFile", "signVideo");
-  uploadButton("artUpload", "artFile", "artwork");
-
-  document.getElementById("subSave").onclick = async () => {
-    await api(`/api/producers/${p.id}`, {
-      method: "PATCH",
-      body: { subtitles: { en: document.getElementById("subEn").value, ar: document.getElementById("subAr").value } },
-    });
-    toast("Subtitles saved");
-  };
-
-  document.getElementById("arBuild").onclick = async (e) => {
-    const btn = e.target;
-    const status = document.getElementById("arStatus");
-    const bar = document.getElementById("arProgress");
-    btn.disabled = true;
+  // Draws the card front and compiles it into the MindAR tracking file, in this browser.
+  $("arBuild").onclick = async (e) => {
+    const bar = $("arProgress");
+    const status = $("arStatus");
+    e.target.disabled = true;
     bar.classList.remove("hidden");
+    status.textContent = t("cardWait");
     try {
-      status.textContent = "Drawing card…";
       await drawCardFront(preview, p);
-      status.textContent = "Loading MindAR compiler…";
       const { Compiler } = await import("/vendor/mind-ar-1.2.5/mindar-image.prod.js");
       const compiler = new Compiler();
-      status.textContent = "Compiling tracking target…";
       await compiler.compileImageTargets([preview], (pct) => (bar.value = pct));
       const mind = await compiler.exportData();
       const png = await new Promise((r) => preview.toBlob(r, "image/png"));
-      status.textContent = "Saving…";
-      await upload("arFront", png, "image/png");
-      await upload("arMind", new Blob([mind]), "application/octet-stream");
-      toast("AR target ready. Print the card again.");
-      await loadAll();
-      producerTab();
+      await uploadMedia(p, "arFront", png, "image/png");
+      await uploadMedia(p, "arMind", new Blob([mind]), "application/octet-stream");
+      await refresh(t("cardMade"));
     } catch (err) {
       console.error(err);
-      status.textContent = `Failed: ${err.message}`;
-      btn.disabled = false;
+      status.textContent = t("cardFailed", { error: err.message });
+      bar.classList.add("hidden");
+      e.target.disabled = false;
     }
-  };
-
-  document.getElementById("pick").onchange = (e) => {
-    current = e.target.value;
-    localStorage.setItem("lc_dash_producer", current);
-    producerTab();
-  };
-  document.getElementById("profileForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    await api(`/api/producers/${p.id}`, {
-      method: "PATCH",
-      body: {
-        name: { en: f.nameEn.value, ar: f.nameAr.value },
-        story: { en: f.storyEn.value, ar: f.storyAr.value },
-        location: f.location.value.trim(),
-        mapsUrl: f.mapsUrl.value.trim(),
-        visitInfo: { en: f.visitEn.value.trim(), ar: f.visitAr.value.trim() },
-        delivery: { en: f.deliveryEn.value.trim(), ar: f.deliveryAr.value.trim() },
-        season: { en: f.seasonEn.value.trim(), ar: f.seasonAr.value.trim() },
-        whatsapp: f.whatsapp.value,
-        podMaker: f.podMaker.checked,
-        videoUrl: f.videoUrl.value.trim(),
-        approvedFacts: f.facts.value.split("\n"),
-      },
-    });
-    toast("Profile saved");
-    await loadAll();
-    producerTab();
-  };
-  document.querySelectorAll("[data-photo]").forEach((input) => {
-    input.onchange = async () => {
-      const file = input.files[0];
-      if (!file) return;
-      toast("Uploading photo…");
-      try {
-        await upload("productImage", file, file.type, input.dataset.photo);
-        toast("Photo saved");
-        await loadAll();
-        producerTab();
-      } catch (err) {
-        toast(err.message);
-      }
-    };
-  });
-  document.querySelectorAll("[data-avail]").forEach((s) => {
-    s.onchange = async () => {
-      await api(`/api/products/${s.dataset.avail}`, { method: "PATCH", body: { availability: s.value } });
-      toast("Availability updated");
-      await loadAll();
-    };
-  });
-  // Price guide inputs: save, then redraw so the comparison updates.
-  const savePg = async (id, body) => {
-    try {
-      await api(`/api/products/${id}`, { method: "PATCH", body });
-      toast("Saved");
-      await loadAll();
-      producerTab();
-    } catch (err) {
-      toast(err.message);
-    }
-  };
-  document.querySelectorAll("[data-cat]").forEach((s) => (s.onchange = () => savePg(s.dataset.cat, { category: s.value })));
-  document.querySelectorAll("[data-size]").forEach((i) => (i.onchange = () => savePg(i.dataset.size, { size: i.value.trim() })));
-  document.querySelectorAll("[data-del]").forEach((b) => {
-    b.onclick = async () => {
-      if (!confirm("Remove this product?")) return;
-      await api(`/api/products/${b.dataset.del}`, { method: "DELETE" });
-      await loadAll();
-      producerTab();
-    };
-  });
-  document.getElementById("productForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    await api(`/api/producers/${p.id}/products`, {
-      body: {
-        name: { en: f.nameEn.value, ar: f.nameAr.value },
-        description: { en: f.descEn.value, ar: f.descAr.value },
-        price: f.price.value,
-        availability: f.availability.value,
-        category: f.category.value,
-        size: f.size.value.trim(),
-      },
-    });
-    toast("Product added");
-    await loadAll();
-    producerTab();
   };
 }
 
-document.getElementById("registerForm").onsubmit = async (e) => {
-  e.preventDefault();
-  const f = e.target;
-  try {
-    const p = await api("/api/producers", {
-      body: {
-        name: { en: f.nameEn.value, ar: f.nameAr.value },
-        tagline: { en: f.taglineEn.value, ar: f.taglineAr.value },
-        story: { en: f.storyEn.value, ar: f.storyAr.value },
-        location: f.location.value,
-        whatsapp: f.whatsapp.value,
-        connectorId: f.connectorId.value || null,
-        isSample: Boolean(f.isSample.value),
-      },
+// ---------- Register a producer (staff) ----------
+function registerTab() {
+  $("tab-register").innerHTML = `<h1>${t("regTitle")}</h1>
+    <form class="card" id="registerForm"><p class="muted">${t("regLead")}</p>
+      <div class="grid2">${input("nameEn", "nameEn", "", 'dir="ltr"')}${input("nameAr", "nameAr", "", 'dir="rtl"')}
+        ${input("location", "location", "Al Dhafra")}${input("whatsapp", "whatsapp", "", 'type="tel" dir="ltr" placeholder="050 123 4567"')}
+        <label>${t("connector")}<select name="connectorId"><option value="">${t("noConnector")}</option>${connectors.map((c) => `<option value="${c.id}">${esc(c.name)} (${esc(c.area)})</option>`).join("")}</select></label></div>
+      <label class="row check"><input type="checkbox" name="isSample" /> <span>${t("isSample")}</span></label>
+      <p><button class="big">${t("create")}</button></p></form>`;
+  $("registerForm").onsubmit = (e) => {
+    e.preventDefault();
+    const f = e.target;
+    attempt(async () => {
+      const p = await api("/api/producers", {
+        body: { name: readName(f), location: f.location.value, whatsapp: f.whatsapp.value, connectorId: f.connectorId.value || null, isSample: f.isSample.checked },
+      });
+      pick(p.id);
+      await loadAll();
+      toast(t("created"));
+      await go("home");
     });
-    f.reset();
-    current = p.id;
-    localStorage.setItem("lc_dash_producer", current);
-    await loadAll();
-    toast("Producer created. Add products and approved facts next.");
-    show("producer");
-  } catch (err) {
-    toast(err.message);
-  }
-};
+  };
+}
 
-document.getElementById("logout").onclick = async () => {
-  await Promise.all([api("/api/logout", { body: {} }), api("/api/users/logout", { body: {} })]);
-  location.href = "/login";
-};
-
-document.getElementById("tabs").onclick = (e) => {
+// ---------- Start ----------
+function pick(id) {
+  current = id;
+  localStorage.setItem("lc_dash_producer", id);
+  $("pick").value = id;
+  adding = null;
+  snap = null;
+  openSections.clear();
+}
+$("pick").onchange = (e) => { pick(e.target.value); show(tab); };
+$("tabs").onclick = (e) => {
   const b = e.target.closest("button");
-  if (b) show(b.dataset.tab);
+  if (!b) return;
+  adding = null;
+  go(b.dataset.tab);
 };
-
-// Simple mode: bigger buttons, fewer options, opens on Speak & Snap.
-const simpleBtn = document.getElementById("simpleBtn");
+$("logout").onclick = async () => {
+  await Promise.all([api("/api/logout", { body: {} }), api("/api/users/logout", { body: {} })]);
+  location.href = isStaff ? "/login" : "/account";
+};
+$("langBtn").onclick = () => {
+  if ($("snapText")) snap.transcript = $("snapText").value;
+  setDashLang(dashLang() === "ar" ? "en" : "ar");
+  labels();
+  fillPicker();
+  show(tab);
+};
+// Simple mode: larger text and buttons, optional sections hidden.
 function applySimple(on) {
   document.body.classList.toggle("simple", on);
-  simpleBtn.setAttribute("aria-pressed", String(on));
+  $("simpleBtn").setAttribute("aria-pressed", String(on));
   localStorage.setItem("lc_simple", on ? "1" : "");
 }
-simpleBtn.onclick = () => {
-  const on = !document.body.classList.contains("simple");
-  applySimple(on);
-  if (on) show("snap");
-};
+$("simpleBtn").onclick = () => applySimple(!document.body.classList.contains("simple"));
 applySimple(Boolean(localStorage.getItem("lc_simple")));
 
-const me = await api("/api/me");
-uploadMode = me.uploadMode || "local";
-const isStaff = me.role === "staff";
-// Producer accounts: only their own producer; staff-only tabs hidden; show who is signed in.
-if (me.role === "producer") {
-  document.body.classList.add("producer-login");
-  current = me.producerId;
-  document.querySelector(".topbar .brand small").textContent = `Producer dashboard · @${me.username}`;
+setDashLang(getLang());
+const session = await api("/api/me");
+function labels() {
+  setLang(dashLang()); // remembers the choice and sets the page direction
+  document.title = `${isStaff ? t("dashStaff") : t("dashFor")} · The Living Card`;
+  $("langBtn").textContent = dashLang() === "ar" ? "English" : "العربية";
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  $("who").textContent = isStaff ? t("dashStaff") : `${t("dashFor")} · @${session.username}`;
 }
-if (!me.authed) {
-  location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
-} else {
+if (!session.authed) location.href = "/account?next=/dashboard";
+else {
+  uploadMode = session.uploadMode || "local";
+  isStaff = session.role === "staff";
+  document.body.classList.toggle("is-staff", isStaff);
+  if (!isStaff) current = session.producerId;
+  labels();
   await loadAll();
-  show(document.body.classList.contains("simple") ? "snap" : "overview");
-  // badge counts
-  api("/api/inquiries").then((r) => (document.getElementById("inqCount").textContent = `(${r.filter((x) => x.status === "new").length})`));
-  api("/api/handovers").then((r) => (document.getElementById("hndCount").textContent = `(${r.filter((x) => x.status === "open").length})`));
-  api("/api/admin/subscriptions").then((r) => (document.getElementById("waitCount").textContent = `(${r.filter((x) => x.status === "waiting").length})`));
+  await show("home");
 }

@@ -330,7 +330,7 @@ app.get("/api/admin/price-guide/:slug", requireAccess, h(async (req, res) => {
   if (!producer) return;
   res.json({
     minPeers: MIN_PEERS,
-    categories: Object.fromEntries(Object.entries(CATEGORIES).map(([k, v]) => [k, v.en])),
+    categories: Object.fromEntries(Object.entries(CATEGORIES).map(([k, { en, ar }]) => [k, { en, ar }])),
     guide: priceGuide(await db.all("products"), producer.id),
   });
 }));
@@ -459,6 +459,31 @@ app.delete("/api/users/me/cards/:producerId", h(async (req, res) => {
   res.status(204).end();
 }));
 
+// Guests can scan and order without an account. When they sign in later, attach what this
+// browser did as a guest. visitorId is a random id known only to that browser, so it is
+// never sent to producers (see hideVisitor).
+const visitorKey = (v) => (typeof v === "string" && v.length >= 16 ? v.slice(0, 64) : null);
+const hideVisitor = ({ visitorId, ...row }) => row;
+
+app.post("/api/users/me/claim", rateLimit("claim", 20), h(async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: "Please sign in" });
+  const visitorId = visitorKey(req.body?.visitorId);
+  if (!visitorId) return res.status(400).json({ error: "visitorId required" });
+  const saved = new Set(user.savedProducerIds ?? []);
+  const claimed = {};
+  for (const table of ["scans", "inquiries", "subscriptions"]) {
+    const rows = await db.filter(table, (r) => r.visitorId === visitorId && !r.userId);
+    for (const r of rows) {
+      await db.update(table, r.id, { userId: user.id });
+      saved.add(r.producerId);
+    }
+    claimed[table] = rows.length;
+  }
+  await db.update("users", user.id, { savedProducerIds: [...saved] });
+  res.json({ claimed });
+}));
+
 // ---------- Scan tracking (public) ----------
 // A visit counts as a "return" if the same browser visited this producer more than 30 minutes ago.
 app.post("/api/scan", rateLimit("scan", 60), h(async (req, res) => {
@@ -502,6 +527,7 @@ app.post("/api/inquiries", rateLimit("inquiry", 10), h(async (req, res) => {
     id: newId("inq"),
     producerId: producer.id,
     userId: user?.id ?? null,
+    visitorId: visitorKey(b.visitorId),
     productId: product?.id ?? null,
     productName: product?.name.en ?? null,
     type: b.type === "question" ? "question" : "reorder",
@@ -528,14 +554,14 @@ async function requireOwnRow(req, res, table) {
 app.get("/api/inquiries", requireAccess, h(async (req, res) => {
   let rows = visible(req, await db.all("inquiries"));
   if (req.query.producerId) rows = rows.filter((i) => i.producerId === req.query.producerId);
-  res.json([...rows].reverse());
+  res.json(rows.map(hideVisitor).reverse());
 }));
 
 app.patch("/api/inquiries/:id", requireAccess, h(async (req, res) => {
   const status = req.body?.status;
   if (!["new", "contacted", "closed"].includes(status)) return res.status(400).json({ error: "Invalid status" });
   if (!(await requireOwnRow(req, res, "inquiries"))) return;
-  res.json(await db.update("inquiries", req.params.id, { status }));
+  res.json(hideVisitor(await db.update("inquiries", req.params.id, { status })));
 }));
 
 // ---------- AI assistant (public, rate-limited) ----------
@@ -624,6 +650,7 @@ app.post("/api/subscriptions", rateLimit("subscribe", 10), h(async (req, res) =>
     id: newId("sub"),
     producerId: producer.id,
     userId: user?.id ?? null,
+    visitorId: visitorKey(b.visitorId),
     productId: product?.id ?? null,
     productName: product?.name.en ?? null,
     quantity,
@@ -638,14 +665,14 @@ app.post("/api/subscriptions", rateLimit("subscribe", 10), h(async (req, res) =>
 app.get("/api/admin/subscriptions", requireAccess, h(async (req, res) => {
   let rows = visible(req, await db.all("subscriptions"));
   if (req.query.producerId) rows = rows.filter((s) => s.producerId === req.query.producerId);
-  res.json([...rows].reverse());
+  res.json(rows.map(hideVisitor).reverse());
 }));
 
 app.patch("/api/admin/subscriptions/:id", requireAccess, h(async (req, res) => {
   const status = req.body?.status;
   if (!["waiting", "notified"].includes(status)) return res.status(400).json({ error: "Invalid status" });
   if (!(await requireOwnRow(req, res, "subscriptions"))) return;
-  res.json(await db.update("subscriptions", req.params.id, { status, ...(status === "notified" ? { notifiedAt: now() } : {}) }));
+  res.json(hideVisitor(await db.update("subscriptions", req.params.id, { status, ...(status === "notified" ? { notifiedAt: now() } : {}) })));
 }));
 
 app.delete("/api/admin/subscriptions/:id", requireAccess, h(async (req, res) => {

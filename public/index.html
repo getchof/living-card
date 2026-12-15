@@ -13,8 +13,7 @@
     <span class="brand">The Living Card<small data-t="platform"></small></span>
     <nav class="row">
       <button class="ghost small" id="langBtn" style="color:#fff;border-color:#fff"></button>
-      <a href="/account" class="btn small acct-link" id="acctLink">👤 <span data-t="signIn"></span></a>
-      <a href="/dashboard" class="small hide-mobile" data-t="dashboard"></a>
+      <a href="/account" class="btn small acct-link" id="acctLink" data-t="signIn"></a>
     </nav>
   </header>
 
@@ -26,9 +25,13 @@
           <p class="eyebrow" data-t="eyebrow"></p>
           <h1 data-t="title"></h1>
           <p class="lead" data-t="lead"></p>
-          <div class="row" style="margin-top:1.4rem">
-            <a class="btn big" id="ctaMeet" href="#producers" data-t="ctaMeet"></a>
-            <a class="btn ghost big" href="#how" data-t="ctaHow"></a>
+          <div id="start">
+            <p class="start-q" data-t="startQ"></p>
+            <div class="role-cards">
+              <a class="role-card" href="/account?mode=signup&role=visitor"><span aria-hidden="true">🛍️</span><b data-t="roleVisitor"></b><small data-t="roleVisitorD"></small></a>
+              <a class="role-card" href="/account?mode=signup&role=producer"><span aria-hidden="true">🌴</span><b data-t="roleProducer"></b><small data-t="roleProducerD"></small></a>
+            </div>
+            <p class="small"><a href="#producers" data-t="browse"></a></p>
           </div>
         </div>
         <div class="fan" aria-hidden="true">
@@ -78,7 +81,7 @@
 
   <footer class="wrap wide foot">
     <span data-t="foot"></span>
-    <a href="/dashboard" data-t="dashboard"></a>
+    <a href="/login" data-t="staff"></a>
   </footer>
 
   <script type="module">
@@ -87,11 +90,13 @@
 
     const T = {
       en: {
-        platform: "Dhafra Connect", dashboard: "Producer & Connector dashboard →", lang: "العربية", signIn: "Sign in",
+        platform: "Dhafra Connect", staff: "Staff & Connectors", lang: "العربية", signIn: "Sign in",
         eyebrow: "Al Dhafra · From the community, to the community",
         title: "Every product has a story.",
         lead: "Buy from a local producer and take home a Living Card. Scan it to meet the maker, watch their story come to life on the card, ask questions, and order again — even months after the festival.",
-        ctaMeet: "Meet the producers", ctaHow: "How it works",
+        startQ: "Which one are you?", roleVisitor: "I'm a visitor", roleVisitorD: "Save cards and track orders",
+        roleProducer: "I'm a producer", roleProducerD: "Sell and get repeat customers",
+        browse: "Just looking? See the producers ↓", openCards: "Open my Living Cards", openDash: "Open my dashboard",
         scanMe: "Scan me, now or back home",
         chipVideo: "Meet the maker", chipAsk: "Ask anything", chipOrder: "Order again",
         howTitle: "One card, three ways to stay connected",
@@ -105,11 +110,13 @@
         foot: "The Living Card · Dhafra Connect",
       },
       ar: {
-        platform: "ظفرة كونكت", dashboard: "لوحة المنتجين والموصّلين ←", lang: "English", signIn: "تسجيل الدخول",
+        platform: "ظفرة كونكت", staff: "الفريق والموصّلون", lang: "English", signIn: "تسجيل الدخول",
         eyebrow: "الظفرة · من المجتمع إلى المجتمع",
         title: "لكل منتج قصة.",
         lead: "اشترِ من منتج محلي واحمل معك بطاقة حية. امسحها لتتعرف على صانعها، وشاهد قصته تنبض على البطاقة، واسأل، واطلب مجدداً حتى بعد أشهر من المهرجان.",
-        ctaMeet: "تعرّف على المنتجين", ctaHow: "كيف تعمل",
+        startQ: "من أنت؟", roleVisitor: "أنا زائر", roleVisitorD: "احفظ البطاقات وتابع طلباتك",
+        roleProducer: "أنا منتج", roleProducerD: "بِع واكسب زبائن دائمين",
+        browse: "تتصفح فقط؟ شاهد المنتجين ↓", openCards: "افتح بطاقاتي الحية", openDash: "افتح لوحتي",
         scanMe: "امسحني الآن أو من منزلك",
         chipVideo: "تعرّف على الصانع", chipAsk: "اسأل أي شيء", chipOrder: "اطلب مجدداً",
         howTitle: "بطاقة واحدة، ثلاث طرق للبقاء على تواصل",
@@ -126,12 +133,21 @@
 
     let lang = getLang();
     let list = [];
+    let user = null;
     const L = (o) => o?.[lang] || o?.en || "";
 
     function renderText() {
       setLang(lang);
       for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[lang][el.dataset.t] ?? "";
       document.getElementById("langBtn").textContent = T[lang].lang;
+      // Already signed in: go straight to their own place instead of asking who they are.
+      if (user) {
+        const producer = user.role === "producer";
+        document.getElementById("acctLink").textContent = "@" + user.username;
+        document.getElementById("start").innerHTML =
+          `<p class="row" style="margin-top:1.4rem"><a class="btn big" href="${producer ? "/dashboard" : "/account"}">${T[lang][producer ? "openDash" : "openCards"]}</a>
+           <a href="#producers">${T[lang].prodTitle} ↓</a></p>`;
+      }
     }
 
     async function renderProducers() {
@@ -162,7 +178,6 @@
     async function renderHero() {
       const p = list[0];
       if (!p) return;
-      document.getElementById("ctaMeet").href = `/p/${p.slug}?src=link`;
       document.getElementById("heroQr").src = `/qr/${p.slug}.svg?src=link`;
       const front = document.getElementById("heroFront");
       front.innerHTML = p.media?.arFront ? `<img src="${esc(p.media.arFront)}" alt="">` : "";
@@ -176,10 +191,7 @@
     };
 
     renderText();
-    // Signed in? Show the username instead of "Sign in".
-    api("/api/users/me").then(({ user }) => {
-      if (user) document.querySelector("#acctLink span").replaceWith(document.createTextNode("@" + user.username));
-    }).catch(() => {});
+    api("/api/users/me").then((r) => { user = r.user; if (user) renderText(); }).catch(() => {});
     list = await api("/api/producers");
     renderHero();
     renderProducers();
