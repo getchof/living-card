@@ -53,7 +53,7 @@ The live site has a sample date farm and a sample **Sadu weaver** (https://livin
 - **As a producer:** sign up with your farm or shop name, and you land in your own dashboard. It shows only your products, orders, waiting list and stats. Add a product with Speak & Snap, then open your visitor page. New producers appear on the public homepage straight away.
 - **Staff / Community Connectors** use the staff password (given in our submission form). They see all producers and can hide one from the public list if needed (moderation).
 
-Passwords are stored hashed (scrypt with salt). A producer account can never see or change another producer's data; we checked this with 30 automated access tests.
+Passwords are stored hashed (scrypt with salt). A producer account can never see or change another producer's data; automated access tests in the repository check this (`npm test`).
 
 ## Demo journey (about 3 minutes)
 
@@ -68,13 +68,14 @@ Passwords are stored hashed (scrypt with salt). A producer account can never see
 
 - **Web app, no install:** Node.js + Express. Plain HTML/JS front end, in Arabic and English with full right-to-left support.
 - **AR:** MindAR image tracking + A-Frame. The card artwork is a Sadu-weave pattern generated uniquely for each producer, which is easy for the camera to track. The tracking target is built in the browser with one click.
-- **AI:** Google Gemini, with structured JSON output and grounding in each producer's approved facts. It falls back to backup models and then an offline mode, so the demo never breaks.
+- **AI:** Google Gemini, with structured JSON output and grounding in each producer's approved facts. It falls back to backup models and then an offline mode, which hands over to a person when it has no good match.
 - **Data and media:** Postgres (Neon) and Vercel Blob storage, hosted on Vercel.
 - **Security:** dashboard login, rate limits on public endpoints, and staff-only access to customer contacts.
 
 ## What we tested
 
-- An end-to-end browser test suite covering login, listing products, AR target building, printing, the visitor page, chat, ordering, the Arabic layout, accessibility settings, Speak & Snap, and the waiting list.
+- Automated tests in the repository (`npm test`): access control between producers, logins, orders, reservations and the offline assistant.
+- Browser checks during development (headless Chrome, scripts not in the repository) covering login, listing products, AR target building, printing, the visitor page, chat, ordering, the Arabic layout, accessibility settings, Speak & Snap, and the waiting list.
 - AR tracking with a simulated camera, plus real phones (iPhone and Android) with printed cards.
 - AI answers and Speak & Snap drafts against the live Gemini API, in Arabic and English.
 
@@ -83,7 +84,28 @@ Passwords are stored hashed (scrypt with salt). A producer account can never see
 - The producers on the live site are **sample data**, clearly marked "sample" or "demo". No real sales or customer data are shown.
 - The meet-the-maker video for the sample producer is an **animated placeholder** with synthetic narration. Real producers upload their own.
 - "Notify me" messages are **prepared by the app and sent by a person** via WhatsApp or email. Automatic SMS would need a paid messaging service.
+- Connectors and staff currently **share one staff password**, and no Connectors have been recruited yet. Individual Connector accounts are needed before a real pilot.
 - The AI uses Google Gemini's free tier, which can be briefly busy. When it is, the app switches to backup models or an offline mode.
+
+## Why not just Instagram or WhatsApp?
+
+Producers can keep using both; orders already continue on WhatsApp. The Living Card adds what they don't offer:
+
+- **The link travels with the product.** The visitor doesn't need to remember a name or follow an account.
+- **No typing or content skills needed.** A producer can list a product by talking about it.
+- **Questions get answered** in Arabic and English from approved facts, even when the producer is in the field.
+- **Demand is visible before the harvest,** through reservations.
+
+## How it could sustain itself
+
+This is our proposal. We have not tested it with customers yet.
+
+- **Free for producers to start:** a page, a QR code and the assistant, so cost is never the barrier.
+- **Festivals and community organisations sponsor** the printed cards and the Connectors' paid work, as part of supporting local producers and youth employment.
+- **Optional paid extras later:** professional video, packaging QR labels, and branded card sets for hotels and corporate gifts.
+- **No commission on sales,** since orders are settled directly between visitor and producer.
+
+The pilot should answer two questions: how many card holders come back, and what a producer or sponsor would pay for that.
 
 ## What's next
 
