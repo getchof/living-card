@@ -178,7 +178,7 @@
       "location": "Ghayathi, Al Dhafra",
       "whatsapp": "",
       "email": "",
-      "videoUrl": "",
+      "videoUrl": "/sample-media/sample-sadu-weaver.mp4",
       "connectorId": "con_demo01",
       "visitInfo": {
         "en": "Demo: weaving demonstrations at the festival craft tent",
@@ -201,8 +201,8 @@
         "Reorders: after an inquiry the producer confirms price, quantity and delivery by WhatsApp or phone. Delivery within the UAE only for now."
       ],
       "subtitles": {
-        "en": "",
-        "ar": ""
+        "en": "00:00.400 --> 00:04.344\nThis is a sample video for the Living Card demo.\n\n00:05.144 --> 00:10.673\nPicture a grandmother in Ghayathi, who learned Al Sadu from her mother.\n\n00:11.473 --> 00:17.446\nShe spins the wool, dyes it, and weaves every piece on a ground loom.\n\n00:18.246 --> 00:26.180\nAl Sadu is the traditional Bedouin weaving of the UAE, inscribed by UNESCO in 2011.\n\n00:26.980 --> 00:33.238\nEvery cushion, bag and wall hanging is hand-made, so each one is unique.\n\n00:34.038 --> 00:38.802\nScan your card to ask a question, or order again.",
+        "ar": "00:00.400 --> 00:04.344\nهذا فيديو تجريبي لعرض البطاقة الحية.\n\n00:05.144 --> 00:10.673\nتخيّل جدة في غياثي تعلّمت السدو من والدتها.\n\n00:11.473 --> 00:17.446\nتغزل الصوف وتصبغه وتنسج كل قطعة على النول الأرضي.\n\n00:18.246 --> 00:26.180\nالسدو هو النسيج البدوي التقليدي في الإمارات، وأدرجته اليونسكو عام 2011.\n\n00:26.980 --> 00:33.238\nكل وسادة وحقيبة ومعلقة جدارية مصنوعة يدوياً، لذلك كل قطعة فريدة.\n\n00:34.038 --> 00:38.802\nامسح بطاقتك لتطرح سؤالاً أو تطلب مجدداً."
       },
       "media": {},
       "createdAt": "2026-12-14T08:00:00.000Z"
