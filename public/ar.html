@@ -17,6 +17,13 @@
     .ar-hint .frame { width: 70vw; max-width: 340px; aspect-ratio: 85.6/54; margin: 0 auto 1rem; border: 3px dashed #fffa; border-radius: 12px; }
     .ar-panel { position: fixed; bottom: 0; inset-inline: 0; z-index: 5; background: #2b1a10cc; padding: .55rem .7rem calc(.55rem + env(safe-area-inset-bottom)); transform: translateY(110%); transition: transform .3s; }
     .ar-bar { display: flex; gap: .5rem; align-items: center; justify-content: center; }
+    /* Live "ready now" chip from the producer's stock. */
+    .ar-ready { display: flex; align-items: center; gap: .45rem; justify-content: center; margin: 0 auto .5rem; max-width: 26rem; background: #fffbf3; color: #2b1a10; border-radius: 999px; padding: .4rem .9rem; font-size: .9rem; text-decoration: none; box-shadow: 0 4px 14px #0006; }
+    .ar-ready b { color: #2f5d3a; white-space: nowrap; }
+    .ar-ready .ar-price { white-space: nowrap; font-weight: 700; }
+    .ar-ready .ar-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .ar-dot { width: .6rem; height: .6rem; border-radius: 50%; background: #3aa35b; box-shadow: 0 0 0 0 #3aa35b88; animation: arPulse 1.6s infinite; flex: none; }
+    @keyframes arPulse { 70% { box-shadow: 0 0 0 .5rem #3aa35b00; } 100% { box-shadow: 0 0 0 0 #3aa35b00; } }
     .ar-bar .btn.ghost { color: #fff; border-color: #fff; }
     .ar-hint.lost { top: auto; bottom: 4.5rem; }
     /* Floating mini-player: the video keeps playing here when the card leaves the camera. */

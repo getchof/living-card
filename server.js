@@ -8,6 +8,8 @@ import { login, logout, isAuthed, rateLimit, usingDevPassword, loginDisabled } f
 import { blobEnabled, blobUploadRoute, isBlobUrl, UPLOAD_KINDS, PRODUCER_KINDS } from "./lib/storage.js";
 import { CATEGORIES, MIN_PEERS, priceGuide, marketRange } from "./lib/pricing.js";
 import { draftListing } from "./lib/listing.js";
+import { cleanLanguage, cleanTexts, translateTexts, translationAvailable } from "./lib/translate.js";
+import { helperTasks, draftStory, suggestAnswer, helpersAiAvailable } from "./lib/helpers.js";
 import { currentUser, publicUser, signup as userSignup, login as userLogin, logout as userLogout } from "./lib/users.js";
 
 const app = express();
@@ -24,7 +26,7 @@ if (!blobEnabled) app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "1h" 
 
 const now = () => new Date().toISOString();
 const baseUrl = (req) => process.env.PUBLIC_BASE_URL?.replace(/\/$/, "") || `${req.protocol}://${req.get("host")}`;
-const SOURCES = new Set(["card", "pack", "link", "ar"]);
+const SOURCES = new Set(["card", "pack", "link", "ar", "share", "gift"]);
 const AVAIL = new Set(["in_stock", "low", "out"]);
 // Wrap async handlers so a rejected promise reaches the error handler.
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -585,7 +587,88 @@ app.post("/api/assistant", rateLimit("assistant", 20), h(async (req, res) => {
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-10);
   if (history.at(-1)?.role !== "user") return res.status(400).json({ error: "Last message must be the visitor's question" });
-  res.json(await ask(producer, await productsOf(producer.id), history, lang === "ar" ? "ar" : "en"));
+  // Arabic and English, or any other language the visitor picked ("Other language").
+  const visitorLang = lang === "ar" || lang === "en" ? lang : cleanLanguage(req.body.langName) ?? "en";
+  res.json(await ask(producer, await productsOf(producer.id), history, visitorLang));
+}));
+
+// ---------- Helpers: AI agents that prepare, a person approves ----------
+const HELPER_AGENTS = new Set(["harvest", "story", "copilot", "price"]);
+
+app.get("/api/helpers", requireAccess, h(async (req, res) => {
+  const [producers, products, inquiries, handovers, subscriptions] = await Promise.all(
+    ["producers", "products", "inquiries", "handovers", "subscriptions"].map((t) => db.all(t)),
+  );
+  const mine = req.access?.staff ? producers : producers.filter((p) => p.id === req.access?.producerId);
+  const ids = new Set(mine.map((p) => p.id));
+  const only = (rows) => rows.filter((r) => ids.has(r.producerId));
+  // The price check compares with every producer's prices, so it gets the full product list.
+  const tasks = helperTasks({ producers: mine, products, inquiries: only(inquiries), handovers: only(handovers), subscriptions: only(subscriptions) }, baseUrl(req))
+    .filter((t) => t.agent !== "price" || ids.has(t.producerId));
+  res.json({ tasks, ai: helpersAiAvailable() });
+}));
+
+// 📖 Story helper: a draft only. The producer edits it and saves it with the normal profile form.
+app.post("/api/helpers/story/:slug", requireAccess, rateLimit("helper-ai", 20), h(async (req, res) => {
+  const producer = await requireProducer(req, res);
+  if (!producer) return;
+  const answers = (Array.isArray(req.body?.answers) ? req.body.answers : []).map((a) => String(a ?? "").trim().slice(0, 1000));
+  if (!answers.some(Boolean)) return res.status(400).json({ error: "Answer at least one question" });
+  if (!helpersAiAvailable()) return res.status(503).json({ error: "The AI helper isn't available right now" });
+  try {
+    res.json(await draftStory(producer, answers));
+  } catch (err) {
+    console.warn("Story helper failed:", err.message);
+    res.status(503).json({ error: "The AI helper isn't available right now. Please try again." });
+  }
+}));
+
+// 🤝 Copilot: a suggested answer to a waiting question. The Connector edits and sends it.
+app.post("/api/helpers/answer/:id", requireAccess, rateLimit("helper-ai", 20), h(async (req, res) => {
+  const row = await requireOwnRow(req, res, "handovers");
+  if (!row) return;
+  if (!helpersAiAvailable()) return res.status(503).json({ error: "The AI helper isn't available right now" });
+  const producer = await db.find("producers", (p) => p.id === row.producerId);
+  try {
+    res.json(await suggestAnswer(producer, await productsOf(producer.id), row));
+  } catch (err) {
+    console.warn("Answer helper failed:", err.message);
+    res.status(503).json({ error: "The AI helper isn't available right now. Please try again." });
+  }
+}));
+
+// Activity log: what a helper prepared and who approved it.
+app.post("/api/helpers/log", requireAccess, h(async (req, res) => {
+  const b = req.body || {};
+  if (!HELPER_AGENTS.has(b.agent) || !owns(req, b.producerId)) return res.status(400).json({ error: "Unknown helper or producer" });
+  const user = await currentUser(req);
+  const row = await db.insert("agentlog", {
+    id: newId("log"),
+    producerId: b.producerId,
+    agent: b.agent,
+    action: String(b.action || "").slice(0, 200),
+    by: req.access?.staff ? "staff" : "producer",
+    byName: user?.displayName ?? (req.access?.staff ? "Staff" : ""),
+    at: now(),
+  });
+  res.status(201).json(row);
+}));
+app.get("/api/helpers/log", requireAccess, h(async (req, res) => {
+  res.json(visible(req, await db.all("agentlog")).reverse().slice(0, 50));
+}));
+
+// ---------- Other language: AI translation of the visitor page (cached) ----------
+app.post("/api/translate", rateLimit("translate", 30), h(async (req, res) => {
+  const language = cleanLanguage(req.body?.language);
+  const texts = cleanTexts(req.body?.texts);
+  if (!language || !texts) return res.status(400).json({ error: "Give a language name and up to 400 short texts" });
+  if (!translationAvailable()) return res.status(503).json({ error: "Translation isn't available right now" });
+  try {
+    res.json(await translateTexts(language, texts));
+  } catch (err) {
+    console.warn("Translation failed:", err.message);
+    res.status(503).json({ error: "Translation isn't available right now. Please try again." });
+  }
 }));
 
 // ---------- Human handover to Community Connector ----------
@@ -694,6 +777,49 @@ app.delete("/api/admin/subscriptions/:id", requireAccess, h(async (req, res) => 
 }));
 
 // ---------- Analytics ----------
+// Impact report for organisers (staff only): what the cards do after the festival.
+app.get("/api/impact", requireStaff, h(async (req, res) => {
+  const [scans, producers, inquiries, handovers, subscriptions, translations, agentlog] = await Promise.all(
+    ["scans", "producers", "inquiries", "handovers", "subscriptions", "translations", "agentlog"].map((t) => db.all(t)),
+  );
+  const orders = inquiries.filter((i) => i.type === "reorder");
+  // An order "from someone who came back": the same browser had already returned to that producer before ordering.
+  const returnedBefore = (o) => o.visitorId && scans.some((s) => s.isReturn && s.visitorId === o.visitorId && s.producerId === o.producerId && s.at <= o.createdAt);
+  const area = (p) => String(p?.location || "Al Dhafra").split(",")[0].trim();
+  const byArea = {};
+  for (const s of scans) { const a = area(producers.find((p) => p.id === s.producerId)); (byArea[a] ??= { scans: 0, orders: 0 }).scans++; }
+  for (const o of orders) { const a = area(producers.find((p) => p.id === o.producerId)); (byArea[a] ??= { scans: 0, orders: 0 }).orders++; }
+  const bySrc = {};
+  for (const s of scans) bySrc[s.src] = (bySrc[s.src] || 0) + 1;
+  const langs = {};
+  for (const i of inquiries) langs[i.lang === "ar" ? "Arabic" : "English"] = (langs[i.lang === "ar" ? "Arabic" : "English"] || 0) + 1;
+  for (const t of translations) langs[t.language] = (langs[t.language] || 0) + 1;
+  const visitors = new Set(scans.map((s) => s.visitorId));
+  const returning = new Set(scans.filter((s) => s.isReturn).map((s) => s.visitorId));
+  const helpers = {};
+  for (const l of agentlog) helpers[l.agent] = (helpers[l.agent] || 0) + 1;
+  res.json({
+    scans: scans.length,
+    visitors: visitors.size,
+    returning: returning.size,
+    returnRate: visitors.size ? Math.round((returning.size / visitors.size) * 100) : 0,
+    orders: orders.length,
+    ordersFromReturning: orders.filter(returnedBefore).length,
+    reservations: subscriptions.length,
+    reservedUnits: subscriptions.reduce((n, s) => n + (s.quantity ?? 0), 0),
+    giftScans: bySrc.gift || 0,
+    questionsToPeople: handovers.length,
+    questionsAnswered: handovers.filter((h) => h.status === "answered").length,
+    producers: producers.length,
+    producersJoined: producers.filter((p) => !p.isSample).length,
+    producersWithCard: producers.filter((p) => p.media?.arMind).length,
+    byArea,
+    bySrc,
+    languages: langs,
+    helpers,
+  });
+}));
+
 app.get("/api/analytics", requireAccess, h(async (req, res) => {
   const [scans, producers, inquiries, handovers, subscriptions] = await Promise.all(
     ["scans", "producers", "inquiries", "handovers", "subscriptions"].map((t) => db.all(t)),

@@ -20,7 +20,7 @@
 
   <script type="module">
     import { api, esc, getLang, setLang, toast, visitorId } from "/common.js";
-    import { drawCardFront } from "/cardart.js";
+    import { drawCardFront, drawPatternStrip } from "/cardart.js";
 
     const T = {
       en: {
@@ -34,6 +34,9 @@
         haveAccount: "Already have an account?", noAccount: "New here?",
         guest: "Continue without an account",
         hello: "Welcome, {name}", helloLead: "Every card you scan while signed in is saved here.",
+        collTitle: "My Sadu collection", collLead: "Every maker's card has its own Sadu pattern. Scan cards at the festival to collect them all.",
+        collCount: "{n} of {total} patterns collected", collLevels: ["Start your collection", "Festival explorer", "Sadu friend", "Sadu collector"],
+        collMissing: "Not collected yet",
         myCards: "My Living Cards", noCards: "You haven't scanned any cards yet. Pick a producer below or scan a card at the festival.",
         visits: "visits", lastVisit: "last visit", open: "Open", ar: "AR", remove: "Remove", available: "available", products: "products",
         myOrders: "My orders", noOrders: "No orders yet. Tap “Order” on a product.",
@@ -58,6 +61,9 @@
         haveAccount: "لديك حساب؟", noAccount: "جديد هنا؟",
         guest: "المتابعة دون حساب",
         hello: "أهلاً، {name}", helloLead: "كل بطاقة تمسحها وأنت مسجّل الدخول تُحفظ هنا.",
+        collTitle: "مجموعتي من السدو", collLead: "لكل صانع نقش سدو خاص على بطاقته. امسح البطاقات في المهرجان لتجمعها كلها.",
+        collCount: "جمعت {n} من {total} نقوش", collLevels: ["ابدأ مجموعتك", "مستكشف المهرجان", "صديق السدو", "جامع السدو"],
+        collMissing: "لم تُجمع بعد",
         myCards: "بطاقاتي الحية", noCards: "لم تمسح أي بطاقة بعد. اختر منتجاً بالأسفل أو امسح بطاقة في المهرجان.",
         visits: "زيارات", lastVisit: "آخر زيارة", open: "فتح", ar: "واقع معزز", remove: "إزالة", available: "متوفر", products: "منتجات",
         myOrders: "طلباتي", noOrders: "لا توجد طلبات بعد. اضغط «اطلب» على أي منتج.",
@@ -214,6 +220,22 @@
       </article>`;
     };
 
+    // Each maker's card has its own Sadu pattern (drawn from their name), so scanned cards form a collection.
+    function collectionHtml(d) {
+      const all = [...d.cards.map((c) => ({ ...c, got: true })), ...d.discover.map((c) => ({ ...c, got: false }))];
+      if (!all.length) return "";
+      const n = d.cards.length, total = all.length;
+      const level = t("collLevels")[n === 0 ? 0 : n >= total ? 3 : n >= Math.ceil(total / 2) ? 2 : 1];
+      return `<section class="card collection">
+        <div class="row"><h2 class="grow" style="margin:0">🧵 ${esc(t("collTitle"))}</h2><span class="pill new">${esc(level)}</span></div>
+        <p class="muted small" style="margin:.3rem 0 .6rem">${esc(t("collLead"))}</p>
+        <div class="coll-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${n}"><span style="width:${Math.round((n / total) * 100)}%"></span></div>
+        <p class="small" style="margin:.3rem 0 .7rem"><b>${esc(t("collCount").replace("{n}", n).replace("{total}", total))}</b></p>
+        <div class="coll-grid">${all.map((c) => `<a class="coll-tile ${c.got ? "got" : ""}" href="/p/${c.slug}?src=link" title="${esc(c.got ? L(c.name) : t("collMissing"))}">
+          <span class="coll-pattern" data-pattern="${esc(c.slug)}"></span><span class="coll-name">${esc(c.got ? L(c.name) : "?")}</span></a>`).join("")}</div>
+      </section>`;
+    }
+
     function accountView() {
       const d = data;
       document.getElementById("app").innerHTML = `
@@ -223,6 +245,8 @@
             <p class="muted" style="margin:.2rem 0 0">@${esc(d.user.username)} · ${esc(t("helloLead"))}</p></div>
           ${d.user.role === "producer" ? `<a class="btn" href="/dashboard">${esc(t("producerDash"))}</a>` : ""}
         </section>
+
+        ${collectionHtml(d)}
 
         <h2 class="section-title" style="margin-top:1.6rem">⭐ ${esc(t("myCards"))} <span class="muted small">(${d.cards.length})</span></h2>
         ${d.cards.length ? `<div class="producer-grid">${d.cards.map((c) => cardHtml(c, true)).join("")}</div>` : `<div class="card muted">${esc(t("noCards"))}</div>`}
@@ -250,6 +274,7 @@
 
         ${d.discover.length ? `<h2 class="section-title">${esc(t("discover"))}</h2><div class="producer-grid">${d.discover.map((c) => cardHtml(c, false)).join("")}</div>` : ""}`;
 
+      for (const el of document.querySelectorAll("[data-pattern]")) el.append(drawPatternStrip(document.createElement("canvas"), el.dataset.pattern, 300));
       for (const el of document.querySelectorAll(".pcard-art:empty")) {
         const c = [...d.cards, ...d.discover].find((x) => x.id === el.dataset.art);
         drawCardFront(document.createElement("canvas"), c).then((cv) => el.append(cv));

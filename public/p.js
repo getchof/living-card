@@ -1,5 +1,5 @@
 import { I18N, getLang, setLang, visitorId, api, esc, toast } from "/common.js";
-import { drawPatternStrip } from "/cardart.js";
+import { drawPatternStrip, drawCardFront, CARD_W, CARD_H } from "/cardart.js";
 
 const slug = location.pathname.split("/").filter(Boolean).pop();
 const src = new URLSearchParams(location.search).get("src") || "link";
@@ -11,7 +11,7 @@ const chat = []; // {role, content, mode?, needs_human?, products?}
 // The order sheet: which product, and whether it's for now or the next harvest.
 let sheet = { product: null, kind: "order", contact: "", sent: null };
 
-const t = (k) => I18N[lang][k] ?? I18N.en[k] ?? k;
+const t = (k) => I18N[lang]?.[k] ?? I18N.en[k] ?? k;
 const L = (obj) => obj?.[lang] || obj?.en || obj?.ar || "";
 const $ = (id) => document.getElementById(id);
 
@@ -41,7 +41,7 @@ function speak() {
   if (!synth) return toast("Read aloud isn't supported in this browser.");
   synth.cancel();
   const u = new SpeechSynthesisUtterance(pageScript());
-  u.lang = lang === "ar" ? "ar-SA" : "en-US";
+  u.lang = xlang ? xlang.code : lang === "ar" ? "ar-SA" : "en-US";
   const voice = synth.getVoices().find((v) => v.lang?.toLowerCase().startsWith(lang));
   if (voice) u.voice = voice;
   u.rate = 0.95;
@@ -105,12 +105,191 @@ function accountLine() {
     <a class="btn small" href="${esc(signupLink(true))}">${esc(t("saveCard"))}</a></div>`;
 }
 
+// ---------- Other language: the page and the assistant, translated by AI ----------
+// Arabic and English are written by hand; any other language is translated on request.
+const OTHER_LANGS = [
+  ["हिन्दी", "Hindi", "hi"], ["اردو", "Urdu", "ur"], ["മലയാളം", "Malayalam", "ml"], ["Tagalog", "Tagalog", "tl"],
+  ["বাংলা", "Bengali", "bn"], ["தமிழ்", "Tamil", "ta"], ["Русский", "Russian", "ru"], ["中文", "Chinese", "zh"],
+  ["Français", "French", "fr"], ["Deutsch", "German", "de"], ["Español", "Spanish", "es"], ["Italiano", "Italian", "it"],
+  ["Türkçe", "Turkish", "tr"], ["فارسی", "Persian", "fa"], ["日本語", "Japanese", "ja"], ["한국어", "Korean", "ko"],
+];
+const RTL = new Set(["ur", "fa", "he", "ps", "sd", "ckb", "ug", "yi"]);
+let xlang = null; // { name, native, code } while another language is on
+
+function applyLang() {
+  if (!xlang) return setLang(lang);
+  document.documentElement.lang = xlang.code;
+  document.documentElement.dir = RTL.has(xlang.code) ? "rtl" : "ltr";
+}
+
+// What gets translated: every interface text, plus the producer's own words.
+function textsToTranslate() {
+  const texts = {};
+  for (const [k, v] of Object.entries(I18N.en)) {
+    if (typeof v === "string") texts[`ui.${k}`] = v;
+    else if (Array.isArray(v)) v.forEach((s, i) => (texts[`ui.${k}.${i}`] = s));
+  }
+  const en = (o) => o?.en || o?.ar || "";
+  for (const f of ["tagline", "story", "visitInfo", "delivery", "season"]) if (en(producer[f])) texts[`p.${f}`] = en(producer[f]);
+  for (const p of producer.products) {
+    if (en(p.name)) texts[`prd.${p.id}.name`] = en(p.name);
+    if (en(p.description)) texts[`prd.${p.id}.description`] = en(p.description);
+  }
+  return texts;
+}
+
+async function useOtherLanguage(choice, quiet = false) {
+  const code = choice.code || `x-${choice.name.toLowerCase().replace(/[^a-z]/g, "").slice(0, 12) || "other"}`;
+  if (!quiet) toast(t("translating"), 30000);
+  let r;
+  try {
+    r = await api("/api/translate", { body: { language: choice.name, texts: textsToTranslate() } });
+  } catch (err) {
+    toast(err.message || t("translateFail"), 6000);
+    return false;
+  }
+  const ui = {};
+  const lists = {};
+  for (const [k, v] of Object.entries(r.texts)) {
+    if (k.startsWith("ui.")) {
+      const m = k.slice(3).match(/^(.+)\.(\d+)$/);
+      if (m && Array.isArray(I18N.en[m[1]])) (lists[m[1]] ??= [])[Number(m[2])] = v;
+      else ui[k.slice(3)] = v;
+    } else if (k.startsWith("p.")) (producer[k.slice(2)] ??= {})[code] = v;
+    else if (k.startsWith("prd.")) {
+      const [, id, field] = k.split(".");
+      const p = producer.products.find((x) => x.id === id);
+      if (p) (p[field] ??= {})[code] = v;
+    }
+  }
+  I18N[code] = { ...ui, ...lists, lang: "English" };
+  xlang = { name: choice.name, native: choice.native || choice.name, code };
+  lang = code;
+  localStorage.setItem("lc_xlang", JSON.stringify(xlang));
+  if ($("langSheet").open) $("langSheet").close();
+  toast(t("aiTranslated"), 2500);
+  render();
+  return true;
+}
+
+function backToEnglish() {
+  xlang = null;
+  localStorage.removeItem("lc_xlang");
+  lang = "en";
+  render();
+}
+
+function openLangSheet() {
+  const box = $("langSheet");
+  box.innerHTML = `${sheetHead(esc(t("otherLang")))}
+    <p class="muted">${esc(t("otherLangLead"))}</p>
+    <div class="lang-grid">${OTHER_LANGS.map(([nat, name, code]) => `<button type="button" class="ghost" data-xl="${code}" lang="${code}">${esc(nat)}<small>${esc(name)}</small></button>`).join("")}</div>
+    <form class="row" id="xlForm" style="margin-top:.8rem">
+      <input id="xlName" class="grow" maxlength="40" placeholder="${esc(t("typeLang"))}" aria-label="${esc(t("typeLang"))}" />
+      <button>${esc(t("translateBtn"))}</button>
+    </form>
+    <p class="small muted">${esc(t("aiTranslatedNote"))}</p>`;
+  wireClose(box);
+  box.querySelectorAll("[data-xl]").forEach((b) => (b.onclick = () => {
+    const [native, name, code] = OTHER_LANGS.find((x) => x[2] === b.dataset.xl);
+    useOtherLanguage({ native, name, code });
+  }));
+  $("xlForm").onsubmit = (e) => {
+    e.preventDefault();
+    const name = $("xlName").value.trim();
+    if (name) useOtherLanguage({ name, native: name });
+  };
+  if (!box.open) box.showModal();
+}
+
+// ---------- Gift a Living Card: send this producer's card to a friend ----------
+const loadImg = (src) => new Promise((ok, fail) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+
+function wrapText(ctx, text, maxW) {
+  const words = String(text).split(/\s+/), lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+async function giftCanvas(from, note) {
+  const W = CARD_W, H = CARD_H + 560;
+  const c = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fffaf2";
+  ctx.fillRect(0, 0, W, H);
+  const front = producer.media?.arFront ? await loadImg(producer.media.arFront) : await drawCardFront(document.createElement("canvas"), producer);
+  ctx.drawImage(front, 0, 0, W, CARD_H);
+  const qr = await loadImg(`/qr/${encodeURIComponent(slug)}.svg?src=gift`);
+  const rtl = document.documentElement.dir === "rtl";
+  const q = 400, pad = 60, top = CARD_H + 80;
+  ctx.drawImage(qr, rtl ? W - pad - q : pad, top, q, q);
+  ctx.direction = rtl ? "rtl" : "ltr";
+  ctx.textAlign = rtl ? "right" : "left";
+  const x = rtl ? W - pad - q - 50 : pad + q + 50, maxW = W - q - pad * 2 - 50;
+  let y = top + 40;
+  const write = (text, font, color, lh) => {
+    ctx.font = font; ctx.fillStyle = color;
+    for (const l of wrapText(ctx, text, maxW)) { ctx.fillText(l, x, y); y += lh; }
+  };
+  const sans = "system-ui, 'Segoe UI', Tahoma, sans-serif";
+  write(from ? `🎁 ${t("giftFromLine").replace("{name}", from)}` : `🎁 ${t("giftFor")}`, `bold 46px ${sans}`, "#7b3f1d", 60);
+  if (note) { y += 6; write(`“${note}”`, `italic 38px ${sans}`, "#2b1a10", 50); }
+  y += 14;
+  write(t("giftScan").replace("{producer}", L(producer.name)), `34px ${sans}`, "#4a3426", 46);
+  ctx.font = `26px ${sans}`; ctx.fillStyle = "#a0521d";
+  ctx.fillText("The Living Card · Dhafra Connect", x, CARD_H + 560 - 50);
+  return c;
+}
+
+function openGift() {
+  const box = $("giftSheet");
+  box.innerHTML = `${sheetHead(esc(t("giftTitle")))}
+    <p class="muted">${esc(t("giftLead"))}</p>
+    <form id="giftForm">
+      <label for="giftFrom">${esc(t("giftFrom"))}</label><input id="giftFrom" maxlength="40" autocomplete="name" />
+      <label for="giftNote">${esc(t("giftNote"))}</label><input id="giftNote" maxlength="120" />
+      <p><button class="big wide-btn">${esc(t("giftMake"))}</button></p>
+    </form>
+    <div id="giftOut"></div>`;
+  wireClose(box);
+  $("giftForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const from = $("giftFrom").value.trim(), note = $("giftNote").value.trim();
+    const canvas = await giftCanvas(from, note);
+    const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+    const file = new File([blob], `living-card-gift-${slug}.png`, { type: "image/png" });
+    const url = `${location.origin}/p/${slug}?src=gift`;
+    const text = t("giftShareText").replace("{producer}", L(producer.name)).replace("{url}", url);
+    const img = URL.createObjectURL(blob);
+    $("giftOut").innerHTML = `<img class="gift-preview" src="${img}" alt="${esc(t("giftTitle"))}">
+      <div class="row"><button type="button" class="big grow" id="giftSend">${esc(t("giftSend"))}</button>
+      <a class="btn ghost" href="${img}" download="${file.name}">⬇ ${esc(t("giftDownload"))}</a></div>`;
+    $("giftSend").onclick = async () => {
+      try {
+        if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], text });
+        if (navigator.share) return await navigator.share({ title: L(producer.name), text, url });
+        await navigator.clipboard.writeText(text);
+        toast(t("linkCopied"));
+      } catch {}
+    };
+  };
+  if (!box.open) box.showModal();
+}
+
 function render() {
-  setLang(lang);
+  applyLang();
   document.title = `${L(producer.name)} · The Living Card`;
   document.querySelector("[data-t=platform]").textContent = t("platform");
   $("homeLink").title = t("backHome");
-  $("langBtn").textContent = t("lang");
+  $("langBtn").textContent = xlang ? "English" : t("lang");
+  $("xlangBtn").textContent = xlang ? `🌐 ${xlang.native}` : "🌐";
+  $("xlangBtn").title = t("otherLang");
+  $("xlangBtn").setAttribute("aria-label", t("otherLang"));
   $("acctLink").textContent = account ? `@${account.username}` : t("signIn");
   $("acctLink").href = account ? "/account" : `/account?next=${encodeURIComponent(`/p/${slug}?from=account`)}`;
 
@@ -128,6 +307,7 @@ function render() {
 
   $("app").innerHTML = `
     ${producer.approved === false ? `<div class="notice">${esc(t("notListed"))}</div>` : ""}
+    ${xlang ? `<div class="ai-note">🌐 ${esc(t("aiTranslated"))} · <button type="button" class="link" id="toEnglish">English</button> · <button type="button" class="link" id="toArabic">العربية</button></div>` : ""}
 
     <section class="hero hero-card">
       <div class="hero-banner">${producer.media?.artwork ? `<img src="${esc(producer.media.artwork)}" alt="">` : `<canvas id="heroArt" aria-hidden="true"></canvas>`}</div>
@@ -143,6 +323,7 @@ function render() {
         ${accountLine()}
         <div class="row tools">
           <button type="button" class="link" id="shareBtn">↗ ${esc(t("share"))}</button>
+          <button type="button" class="link" id="giftBtn">🎁 ${esc(t("giftCard"))}</button>
         </div>
         <div class="a11y-bar" role="group" aria-label="${esc(t("a11yBar"))}">
           <button class="ghost" id="readBtn" aria-pressed="${reading}">${esc(t(reading ? "stopReading" : "readAloud"))}</button>
@@ -321,7 +502,7 @@ async function sendQuestion(text) {
   renderLog();
   try {
     const history = chat.slice(0, -1).map(({ role, content }) => ({ role, content }));
-    const r = await api("/api/assistant", { body: { slug, lang, messages: history } });
+    const r = await api("/api/assistant", { body: { slug, lang, langName: xlang?.name, messages: history } });
     chat[chat.length - 1] = {
       role: "assistant", content: r.answer, mode: r.mode, needs_human: r.needs_human, question: text,
       products: producer.products.filter((p) => r.recommended_product_ids?.includes(p.id)),
@@ -333,6 +514,10 @@ async function sendQuestion(text) {
 }
 
 function wire() {
+  if ($("toEnglish")) {
+    $("toEnglish").onclick = backToEnglish;
+    $("toArabic").onclick = () => { xlang = null; localStorage.removeItem("lc_xlang"); lang = "ar"; render(); };
+  }
   document.getElementById("readBtn").onclick = (e) => {
     if (reading) {
       window.speechSynthesis?.cancel();
@@ -359,6 +544,7 @@ function wire() {
       toast(t("linkCopied"));
     } catch {}
   };
+  $("giftBtn").onclick = openGift;
   const signBtn = document.getElementById("signBtn");
   if (signBtn) signBtn.onclick = () => { useSign = !useSign; render(); };
 
@@ -398,7 +584,7 @@ function wireChat() {
   else
     mic.onclick = () => {
       const rec = new SR();
-      rec.lang = lang === "ar" ? "ar-AE" : "en-US";
+      rec.lang = xlang ? xlang.code : lang === "ar" ? "ar-AE" : "en-US";
       rec.interimResults = false;
       const q = document.getElementById("q");
       q.placeholder = t("listening");
@@ -409,9 +595,11 @@ function wireChat() {
 }
 
 document.getElementById("langBtn").onclick = () => {
+  if (xlang) return backToEnglish();
   lang = lang === "ar" ? "en" : "ar";
   render();
 };
+document.getElementById("xlangBtn").onclick = openLangSheet;
 
 (async () => {
   try {
@@ -426,7 +614,13 @@ document.getElementById("langBtn").onclick = () => {
     visit = await api("/api/scan", { body: { slug, src, visitorId: visitorId() } }).catch(() => null);
   }
   render();
+  // A visitor who chose another language before gets it again.
+  const savedX = JSON.parse(localStorage.getItem("lc_xlang") || "null");
+  if (savedX?.name) useOtherLanguage(savedX, true);
+  // One-tap links (from the card in AR, or a harvest message) open the order sheet with the product chosen.
+  const orderId = new URLSearchParams(location.search).get("order");
+  if (orderId && producer.products.some((p) => p.id === orderId)) openOrder(orderId);
   // Links from the AR view and older shared links.
-  if (location.hash === "#chat") openChat();
+  else if (location.hash === "#chat") openChat();
   else if (["#order", "#notify", "#products"].includes(location.hash)) $("products").scrollIntoView({ behavior: "smooth" });
 })();

@@ -217,3 +217,37 @@ test("only staff can delete an order (for spam or test orders)", async () => {
   assert.ok(!left.some((q) => q.id === mine));
   assert.equal((await call("DELETE", `/api/inquiries/${mine}`, { cookie: staff })).status, 404);
 });
+
+test("Other language: the translate endpoint checks its input and needs the AI", async () => {
+  assert.equal((await call("POST", "/api/translate", { body: { language: "Hindi<script>", texts: { a: "Hello" } } })).status, 400);
+  assert.equal((await call("POST", "/api/translate", { body: { language: "Hindi", texts: {} } })).status, 400);
+  const big = Object.fromEntries(Array.from({ length: 401 }, (_, i) => [`k${i}`, "x"]));
+  assert.equal((await call("POST", "/api/translate", { body: { language: "Hindi", texts: big } })).status, 400);
+  // The tests run without an AI key, so a valid request is refused politely.
+  assert.equal((await call("POST", "/api/translate", { body: { language: "Hindi", texts: { a: "Hello" } } })).status, 503);
+});
+
+test("Helpers: each producer sees only their own tasks and log; only staff see the impact report", async () => {
+  assert.equal((await call("GET", "/api/helpers")).status, 401);
+  assert.equal((await call("GET", "/api/helpers", { cookie: visitor })).status, 401);
+  const mine = (await ok("GET", "/api/helpers", { cookie: producer })).data.tasks;
+  assert.ok(mine.every((t) => t.producerId === mine[0]?.producerId));
+  assert.ok(!mine.some((t) => (t.pages ?? []).some((p) => p.producerId !== mine[0].producerId)));
+  const all = (await ok("GET", "/api/helpers", { cookie: staff })).data.tasks;
+  assert.ok(new Set(all.map((t) => t.producerId)).size >= 1);
+  // A reservation for a product that's in stock gives the harvest messenger a one-tap order link.
+  const back = all.find((t) => t.agent === "harvest");
+  if (back?.product) assert.match(back.messages[0].text, /\?order=/);
+  // The log: a producer can't write to another producer's log.
+  const victimId = (await ok("GET", `/api/producers/${VICTIM}`)).data.id;
+  assert.equal((await call("POST", "/api/helpers/log", { cookie: producer, body: { producerId: victimId, agent: "story", action: "x" } })).status, 400);
+  assert.equal((await call("POST", "/api/helpers/log", { cookie: producer, body: { producerId: mine[0]?.producerId ?? "", agent: "nope", action: "x" } })).status, 400);
+  await ok("POST", "/api/helpers/log", { cookie: staff, body: { producerId: victimId, agent: "story", action: "checked" } });
+  const theirs = (await ok("GET", "/api/helpers/log", { cookie: producer })).data;
+  assert.ok(!theirs.some((r) => r.producerId === victimId));
+  // Drafting with the AI is refused without a key, and producers can't draft for someone else.
+  assert.equal((await call("POST", `/api/helpers/story/${VICTIM}`, { cookie: producer, body: { answers: ["a"] } })).status, 403);
+  assert.equal((await call("GET", "/api/impact", { cookie: producer })).status, 401);
+  const impact = (await ok("GET", "/api/impact", { cookie: staff })).data;
+  assert.ok(impact.scans >= 1 && typeof impact.returnRate === "number");
+});

@@ -13,6 +13,8 @@ let video = null;
 let found = false;
 let hasVideo = false;
 let tipsTimer = null;
+let readyTimer = null;
+let readyIndex = 0;
 
 function labels() {
   setLang(lang);
@@ -52,10 +54,26 @@ function renderMaker() {
     <a class="btn small" href="/p/${slug}?src=ar&from=ar#story">${esc(t("arReadStory"))}</a>`;
 }
 
+// The card is alive: it shows what the producer has ready today, from live stock.
+const readyProducts = () => (producer?.products ?? []).filter((p) => p.availability === "in_stock" || p.availability === "low");
+function readyChip() {
+  const list = readyProducts();
+  if (!list.length) return "";
+  const p = list[readyIndex % list.length];
+  const price = p.price > 0 ? `<span class="ar-price">${p.price} ${esc(p.currency || "AED")}</span>` : "";
+  return `<a class="ar-ready" href="/p/${slug}?src=ar&from=ar&order=${encodeURIComponent(p.id)}">
+    <span class="ar-dot" aria-hidden="true"></span><b>${esc(t(p.availability === "low" ? "arFewLeft" : "arReadyNow"))}</b><span class="ar-item">${esc(L(p.name))}</span>${price}</a>`;
+}
+function startReadyRotation() {
+  clearInterval(readyTimer);
+  if (readyProducts().length > 1) readyTimer = setInterval(() => { readyIndex++; const c = $("readyChip"); if (c) c.innerHTML = readyChip(); }, 4000);
+}
+
 function renderPanel() {
   if (!producer) return;
   // Slim bar so the camera view (and the card) stays visible.
   $("panel").innerHTML = `
+    <div id="readyChip">${readyChip()}</div>
     <div class="ar-bar">
       ${video ? `<button class="small green" id="sound">${video.muted ? "🔊" : "🔇"}</button>` : ""}
       <a class="btn small" href="/p/${slug}?src=ar&from=ar#order">${esc(t("orderAgain"))}</a>
@@ -145,6 +163,7 @@ function buildScene() {
     hideTips();
     if (!hasVideo) $("maker").classList.remove("hidden");
     $("panel").classList.add("show");
+    startReadyRotation();
     video?.play().catch(() => {});
     showCue();
   });

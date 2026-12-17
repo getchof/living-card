@@ -419,3 +419,28 @@ body:has(dialog[open]) { overflow: hidden; }
 .group-title { font-size: 1.15rem; margin: 1.4rem 0 .6rem; color: var(--date); }
 .group-lead { margin: -.3rem 0 .8rem; }
 .new-badge { font-size: .75rem; padding: .1rem .55rem; border-radius: 999px; background: #e6f0e8; color: var(--palm); border: 1px solid #b9d3bf; white-space: nowrap; }
+
+/* Other language: picker and the "translated by AI" note. */
+.lang-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .45rem; }
+.lang-grid button { display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .55rem .4rem; }
+.lang-grid small { font-size: .72rem; color: var(--muted); }
+.ai-note { background: #eef3fb; border: 1px solid #c9d8ef; color: #23426b; border-radius: 10px; padding: .45rem .7rem; margin: .6rem 0; font-size: .9rem; }
+.ai-note .link { font-size: inherit; }
+/* Gift a Living Card */
+.gift-preview { width: 100%; border-radius: 12px; border: 1px solid var(--line); margin: .4rem 0 .6rem; }
+.tools { gap: 1rem; flex-wrap: wrap; }
+/* My Sadu collection (account page) */
+.collection { margin-top: 1.4rem; }
+.coll-bar { height: .55rem; background: var(--sand-2, #efe5d3); border-radius: 999px; overflow: hidden; }
+.coll-bar span { display: block; height: 100%; background: linear-gradient(90deg, #c58b3a, #8b1e1e); border-radius: 999px; }
+.coll-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .55rem; }
+.coll-tile { display: block; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); text-decoration: none; color: inherit; background: #fff; }
+.coll-pattern canvas { display: block; width: 100%; height: 56px; object-fit: cover; }
+.coll-tile:not(.got) .coll-pattern { filter: grayscale(1); opacity: .35; }
+.coll-name { display: block; font-size: .78rem; padding: .3rem .45rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coll-tile:not(.got) .coll-name { color: var(--muted); text-align: center; }
+/* Dashboard: Helpers (AI agents that prepare, a person approves) */
+.agent-legend { display: flex; flex-wrap: wrap; gap: .4rem .9rem; font-size: .85rem; margin: .2rem 0 1rem; color: var(--muted); }
+.card.helper { border-inline-start: 4px solid #c58b3a; }
+.hv-msg { border-top: 1px dashed var(--line); padding-top: .6rem; margin-top: .6rem; }
+.hv-msg textarea { width: 100%; }
