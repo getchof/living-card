@@ -32,6 +32,17 @@
     .captions { position: fixed; bottom: 46%; inset-inline: 5%; z-index: 5; text-align: center; pointer-events: none; }
     .captions span { background: #000c; color: #fff; padding: .2rem .5rem; border-radius: 6px; font-size: 1.05rem; line-height: 1.7; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
     .ar-error { position: fixed; inset: 0; z-index: 6; background: var(--sand); padding: 2rem 1.2rem; }
+    /* Tips appear if the card hasn't been found after a few seconds. */
+    .ar-tips { position: fixed; bottom: 1rem; inset-inline: .8rem; z-index: 5; background: #fffbf3; color: #2b1a10; border-radius: 14px; padding: .8rem 1rem; box-shadow: 0 8px 24px #0008; }
+    .ar-tips h3 { margin: 0 0 .4rem; font-size: 1rem; }
+    .ar-tips ul { margin: 0 0 .6rem; padding-inline-start: 1.1rem; }
+    .ar-tips li { margin: .15rem 0; }
+    /* Shown on the card when the producer has no video yet. */
+    .ar-maker { position: fixed; top: 4.2rem; inset-inline: .8rem; z-index: 5; background: #2b1a10ee; color: #fff; border-radius: 14px; padding: .9rem 1rem; text-align: center; }
+    .ar-maker h2 { margin: .1rem 0 .2rem; color: #fff; font-size: 1.3rem; }
+    .ar-maker p { margin: .2rem 0 .7rem; color: #f0e2cc; }
+    .ar-maker .eyebrow { color: #d9a441; font-size: .8rem; letter-spacing: .05em; text-transform: uppercase; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -42,6 +53,8 @@
   </div>
   <div class="ar-hint" id="hint"><div class="frame"></div><div id="hintText"></div></div>
   <div class="captions" id="captions"></div>
+  <div class="ar-tips hidden" id="tips" role="status"></div>
+  <div class="ar-maker hidden" id="maker" role="status"></div>
   <div class="ar-panel" id="panel"></div>
   <div id="pip"><button id="pipClose" aria-label="Close video">✕</button></div>
   <div id="stage"></div>

@@ -11,6 +11,8 @@ const $ = (id) => document.getElementById(id);
 let producer;
 let video = null;
 let found = false;
+let hasVideo = false;
+let tipsTimer = null;
 
 function labels() {
   setLang(lang);
@@ -19,7 +21,35 @@ function labels() {
   $("back").href = `/p/${slug}?src=ar`;
   if (producer) $("title").textContent = L(producer.name);
   renderPanel();
+  renderTips();
+  renderMaker();
   selectCaptionTrack();
+}
+
+// Scanning help: shown when the card hasn't been found after a few seconds.
+function renderTips() {
+  $("tips").innerHTML = `<h3>${esc(t("arTipsTitle"))}</h3>
+    <ul>${["arTip1", "arTip2", "arTip3", "arTip4"].map((k) => `<li>${esc(t(k))}</li>`).join("")}</ul>
+    <a class="btn small" href="/p/${slug}?src=ar">${esc(t("arOpenPage"))}</a>`;
+}
+function startTipsTimer() {
+  clearTimeout(tipsTimer);
+  tipsTimer = setTimeout(() => { if (!found) { $("tips").classList.remove("hidden"); $("hintText").classList.add("hidden"); } }, 7000);
+}
+function hideTips() {
+  clearTimeout(tipsTimer);
+  $("tips").classList.add("hidden");
+  $("hintText").classList.remove("hidden");
+}
+
+// A producer without a video yet: a clear card instead of an empty panel.
+function renderMaker() {
+  if (!producer || hasVideo) return;
+  $("maker").innerHTML = `<div class="eyebrow">${esc(t("meetMaker"))}</div>
+    <h2>${esc(L(producer.name))}</h2>
+    ${L(producer.tagline) ? `<p>${esc(L(producer.tagline))}</p>` : ""}
+    <p class="small">${esc(t("arNoVideo"))}</p>
+    <a class="btn small" href="/p/${slug}?src=ar&from=ar#story">${esc(t("arReadStory"))}</a>`;
 }
 
 function renderPanel() {
@@ -69,16 +99,14 @@ function showCue() {
 }
 
 function buildScene() {
-  const hasVideo = Boolean(producer.videoUrl) && !/youtu/.test(producer.videoUrl);
+  hasVideo = Boolean(producer.videoUrl) && !/youtu/.test(producer.videoUrl);
   const tracks = (producer.subtitleLangs || [])
     .map((l) => `<track kind="subtitles" srclang="${l}" label="${l}" src="/api/producers/${slug}/subtitles/${l}.vtt">`)
     .join("");
   // Card front is 1 unit wide and 0.63 tall in target space; a 16:9 video fits across it.
   const content = hasVideo
     ? `<a-video src="#makerVideo" width="1" height="0.5625" position="0 0 0.01"></a-video>`
-    : `<a-plane color="#2b1a10" opacity="0.92" width="1" height="0.63" position="0 0 0.01"></a-plane>
-       <a-text value="Meet the maker" align="center" color="#ffffff" width="1.3" position="0 0.1 0.02"></a-text>
-       <a-text value="${esc(producer.name.en).replace(/;/g, ",")}" align="center" color="#c58b3a" width="0.9" position="0 -0.06 0.02"></a-text>`;
+    : `<a-plane color="#d9a441" opacity="0.35" width="1" height="0.63" position="0 0 0.01"></a-plane>`;
 
   // The <video> lives in the floating mini-player (#pip). The same element feeds the
   // texture on the card, so playback (and sound) is continuous when it moves between them.
@@ -114,6 +142,8 @@ function buildScene() {
     closed = false;
     setPip(false); // back onto the card
     $("hint").classList.add("hidden");
+    hideTips();
+    if (!hasVideo) $("maker").classList.remove("hidden");
     $("panel").classList.add("show");
     video?.play().catch(() => {});
     showCue();
@@ -122,6 +152,7 @@ function buildScene() {
     found = false;
     $("hint").classList.remove("hidden");
     $("hint").classList.add("lost");
+    startTipsTimer();
     if (video && started && !closed) setPip(true); // keep playing in the corner
     else video?.pause();
     showCue();
@@ -151,4 +182,5 @@ $("langBtn").onclick = () => {
   api("/api/scan", { body: { slug, src: "ar", visitorId: visitorId() } }).catch(() => {});
   buildScene();
   labels();
+  startTipsTimer();
 })();
