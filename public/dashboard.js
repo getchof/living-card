@@ -83,7 +83,7 @@ function fillPicker() {
   $("pick").innerHTML = producers.map((x) => `<option value="${x.id}" ${x.id === current ? "selected" : ""}>${esc(L(x.name))}</option>`).join("");
 }
 
-const VIEWS = { home: homeTab, orders: ordersTab, products: productsTab, page: pageTab, register: registerTab };
+const VIEWS = { home: homeTab, orders: ordersTab, products: productsTab, page: pageTab, helpers: helpersTab, impact: impactTab, register: registerTab };
 
 function show(name) {
   tab = name;
@@ -95,7 +95,7 @@ function show(name) {
   });
   document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("hidden", s.id !== `tab-${name}`));
   // The producer picker has no effect on orders (staff see everyone's) or on registering.
-  $("pick").parentElement.classList.toggle("hidden", ["orders", "register"].includes(name));
+  $("pick").parentElement.classList.toggle("hidden", ["orders", "register", "impact"].includes(name));
   return VIEWS[name]();
 }
 function go(name) {
@@ -117,7 +117,7 @@ async function loadOrders() {
 }
 
 // ---------- Home ----------
-const SOURCES = { card: "srcCard", pack: "srcPack", link: "srcLink", ar: "srcAr" };
+const SOURCES = { card: "srcCard", pack: "srcPack", link: "srcLink", ar: "srcAr", share: "srcShare", gift: "srcGift" };
 function sourceChart(bySrc) {
   const max = Math.max(...Object.keys(SOURCES).map((k) => bySrc[k] || 0));
   if (!max) return `<p class="muted small">${t("noScans")}</p>`;
@@ -360,6 +360,202 @@ async function ordersTab() {
       await ordersTab();
     });
   }));
+}
+
+// ---------- Helpers: AI agents that prepare, and a person approves ----------
+const AGENT = { harvest: "🌾", story: "📖", copilot: "🤝", price: "💰" };
+let storyDraft = null; // the story helper's draft, kept while the producer checks it
+const logHelper = (producerId, agent, action) => api("/api/helpers/log", { body: { producerId, agent, action } }).catch(() => {});
+
+function taskCard(k) {
+  const p = producers.find((x) => x.id === k.producerId);
+  const who = isStaff ? `<div class="small muted">${esc(L(p?.name))}</div>` : "";
+  const head = (title) => `<div class="row"><strong class="grow">${AGENT[k.agent]} ${title}</strong><span class="pill open">${t(`agent_${k.agent}`)}</span></div>${who}`;
+  if (k.agent === "harvest") {
+    const name = k.product ? esc(L(k.product.name)) : t("anyProduct");
+    return `<article class="card helper">${head(t("hvTitle", { product: name }))}
+      <p class="small muted">${t("hvLead", { n: k.messages.length, units: k.units })}</p>
+      ${k.messages.map((m) => `<div class="hv-msg" data-sub="${m.subscriptionId}">
+        <div class="small"><bdi>${esc(m.contact)}</bdi> · ${m.lang === "ar" ? "العربية" : "English"}${m.quantity ? ` · × ${m.quantity}` : ""}</div>
+        <textarea rows="3" dir="auto">${esc(m.text)}</textarea>
+        <div class="row acts"><a class="btn green" target="_blank" rel="noopener" data-hv-send="${m.subscriptionId}" data-contact="${esc(m.contact)}" data-producer="${k.producerId}">${t(isPhone(m.contact) ? "tellWhatsapp" : "tellEmail")} ↗</a></div>
+      </div>`).join("")}</article>`;
+  }
+  if (k.kind === "question") {
+    return `<form class="card helper" data-hq="${k.handoverId}" data-producer="${k.producerId}">${head(`“${esc(k.question)}”`)}
+      <div class="row acts"><button type="button" class="ghost" data-suggest>${t("cpSuggest")}</button></div>
+      <p class="small muted hidden" data-ask></p>
+      <label>${t("yourAnswer")}<textarea name="reply" rows="3" dir="auto" required></textarea></label>
+      <label class="row check"><input type="checkbox" name="addToFacts" checked /> <span>${t("teach")}</span></label>
+      <div class="row acts"><button>${t("cpSend")}</button></div></form>`;
+  }
+  if (k.kind === "lateOrders") return `<article class="card helper">${head(t("cpLate", { n: k.count }))}<div class="row acts"><button class="ghost" data-go="orders">${t("cpOpenOrders")}</button></div></article>`;
+  if (k.kind === "gaps") {
+    const story = k.gaps.includes("story") || k.gaps.includes("facts");
+    return `<article class="card helper">${head(t("gapTitle"))}
+      <p class="small">${k.gaps.map((g) => t(`gap_${g}`)).join(" · ")}</p>
+      <div class="row acts">${story ? `<button class="ghost" data-interview="${k.producerId}">${t("stStart")}</button>` : ""}<button class="ghost" data-go-page="${k.producerId}">${t("cpOpenPage")}</button></div></article>`;
+  }
+  if (k.kind === "pages") {
+    return `<article class="card helper"><div class="row"><strong class="grow">${AGENT.copilot} ${t("pagesTitle")}</strong><span class="pill open">${t("agent_copilot")}</span></div>
+      <p class="small muted">${t("pagesLead")}</p>
+      ${k.pages.map((x) => `<div class="mini-row"><div class="grow"><b>${esc(nameOf(x.producerId))}</b><div class="small muted">${x.gaps.map((g) => t(`gap_${g}`)).join(" · ")}</div></div>
+        <button class="ghost small" data-go-page="${x.producerId}">${t("cpOpenPage")}</button></div>`).join("")}</article>`;
+  }
+  if (k.agent === "price") {
+    return `<article class="card helper">${head(t("prTitle", { product: esc(L(k.product.name)) }))}
+      <p class="small">${t("prLead", { price: k.product.price, pct: Math.abs(k.guide.diffPct), min: k.guide.min, max: k.guide.max, unit: esc(k.guide.unit ?? "") })}</p>
+      <div class="row acts"><button class="ghost" data-go-products="${k.producerId}">${t("prOpen")}</button><button class="ghost" data-price-ok="${k.producerId}" data-name="${esc(L(k.product.name))}">${t("prKeep")}</button></div></article>`;
+  }
+  return "";
+}
+
+const STORY_QS = ["sq1", "sq2", "sq3", "sq4", "sq5"];
+function interviewHtml(p) {
+  if (storyDraft?.producerId === p.id) {
+    const d = storyDraft.draft;
+    return `<form class="card helper" id="storyDraft"><h3>📖 ${t("stDraftTitle")}</h3><p class="small muted">${t("stDraftLead")}</p>
+      <div class="grid2">
+        <label>${t("taglineEn")}<input name="tEn" value="${esc(d.tagline.en)}"></label>
+        <label>${t("taglineAr")}<input name="tAr" dir="rtl" value="${esc(d.tagline.ar)}"></label>
+        <label>${t("storyEn")}<textarea name="sEn" rows="5">${esc(d.story.en)}</textarea></label>
+        <label>${t("storyAr")}<textarea name="sAr" rows="5" dir="rtl">${esc(d.story.ar)}</textarea></label>
+      </div>
+      ${d.facts.length ? `<p><b>${t("stFacts")}</b></p>${d.facts.map((f, i) => `<label class="row check"><input type="checkbox" name="f${i}" checked /> <span>${esc(f)}</span></label>`).join("")}` : ""}
+      <div class="row acts"><button>${t("stSave")}</button><button type="button" class="ghost" id="stDiscard">${t("stDiscard")}</button></div></form>`;
+  }
+  return `<form class="card helper" id="interview"><h3>📖 ${t("stTitle", { name: esc(L(p.name)) })}</h3><p class="small muted">${t("stLead")}</p>
+    ${STORY_QS.map((q, i) => `<label>${i + 1}. ${t(q)}<textarea name="a${i}" rows="2" dir="auto"></textarea></label>`).join("")}
+    <div class="row acts"><button>${t("stWrite")}</button><span class="small muted" id="stStatus"></span></div></form>`;
+}
+
+async function helpersTab() {
+  const el = $("tab-helpers");
+  const [{ tasks, ai }, log] = await Promise.all([api("/api/helpers"), api("/api/helpers/log")]);
+  const p = me();
+  el.innerHTML = `<div class="dash-head"><h1 class="grow">${t("tabHelpers")}</h1></div>
+    <p class="muted">${t("hpLead")}</p>
+    <div class="agent-legend">${Object.keys(AGENT).map((a) => `<span>${AGENT[a]} <b>${t(`agent_${a}`)}</b> · ${t(`agentDo_${a}`)}</span>`).join("")}</div>
+    ${ai ? "" : `<div class="notice">${t("hpNoAi")}</div>`}
+    <h2>${t("hpToday")} <span class="muted small">(${tasks.length})</span></h2>
+    ${tasks.length ? tasks.map(taskCard).join("") : `<div class="card muted">${t("hpNone")}</div>`}
+    <div id="interviewBox">${p ? interviewHtml(p) : ""}</div>
+    <h2>📋 ${t("hpLog")}</h2>
+    <div class="card">${log.length ? log.map((r) => `<div class="mini-row"><span>${AGENT[r.agent] ?? "•"}</span><div class="grow">${esc(r.action)}<div class="small muted">${t(r.by === "staff" ? "byStaff" : "byProducer")}${r.byName ? ` (${esc(r.byName)})` : ""} · ${isStaff ? `${esc(nameOf(r.producerId))} · ` : ""}${when(r.at)}</div></div></div>`).join("") : `<p class="muted">${t("hpLogEmpty")}</p>`}</div>`;
+  const badge = $("helperBadge");
+  badge.textContent = tasks.length;
+  badge.classList.toggle("hidden", !tasks.length);
+
+  // 🌾 Send a harvest message: opens WhatsApp/email with the (edited) text, marks the reservation as told, logs it.
+  el.querySelectorAll("[data-hv-send]").forEach((a) => {
+    const box = a.closest(".hv-msg");
+    const update = () => (a.href = contactLink(a.dataset.contact, "The Living Card", box.querySelector("textarea").value));
+    update();
+    box.querySelector("textarea").oninput = update;
+    a.addEventListener("click", () => attempt(async () => {
+      await patch(`/api/admin/subscriptions/${a.dataset.hvSend}`, { status: "notified" });
+      await logHelper(a.dataset.producer, "harvest", t("logHarvest", { contact: a.dataset.contact }));
+      setTimeout(helpersTab, 600);
+    }));
+  });
+  // 🤝 Suggest an answer, then send it with the normal answer flow.
+  el.querySelectorAll("[data-hq]").forEach((f) => {
+    f.querySelector("[data-suggest]").onclick = (e) => attempt(async () => {
+      e.target.disabled = true;
+      e.target.textContent = t("working");
+      const r = await api(`/api/helpers/answer/${f.dataset.hq}`, { method: "POST" });
+      f.reply.value = r.answer;
+      if (r.askProducer) { const n = f.querySelector("[data-ask]"); n.textContent = t("cpAsk", { q: r.askProducer }); n.classList.remove("hidden"); }
+      e.target.textContent = t("cpSuggestAgain");
+      e.target.disabled = false;
+    });
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      attempt(async () => {
+        await patch(`/api/handovers/${f.dataset.hq}`, { reply: f.reply.value, status: "answered", addToFacts: f.addToFacts.checked });
+        await logHelper(f.dataset.producer, "copilot", t("logAnswer"));
+        toast(t("saved"));
+        await helpersTab();
+      });
+    };
+  });
+  el.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  const pickAnd = (id, view) => { current = id; localStorage.setItem("lc_dash_producer", id); $("pick").value = id; go(view); };
+  el.querySelectorAll("[data-go-page]").forEach((b) => (b.onclick = () => pickAnd(b.dataset.goPage, "page")));
+  el.querySelectorAll("[data-go-products]").forEach((b) => (b.onclick = () => pickAnd(b.dataset.goProducts, "products")));
+  el.querySelectorAll("[data-price-ok]").forEach((b) => (b.onclick = () => attempt(async () => {
+    await logHelper(b.dataset.priceOk, "price", t("logPriceKept", { product: b.dataset.name }));
+    toast(t("saved"));
+    await helpersTab();
+  })));
+  el.querySelectorAll("[data-interview]").forEach((b) => (b.onclick = () => {
+    if (b.dataset.interview !== current) { current = b.dataset.interview; localStorage.setItem("lc_dash_producer", current); $("pick").value = current; }
+    helpersTab().then(() => $("interviewBox").scrollIntoView({ behavior: "smooth" }));
+  }));
+
+  // 📖 Story helper: five answers → a draft → the producer edits and saves it to their page.
+  const iv = $("interview");
+  if (iv) iv.onsubmit = (e) => {
+    e.preventDefault();
+    attempt(async () => {
+      $("stStatus").textContent = t("working");
+      const answers = STORY_QS.map((_, i) => iv[`a${i}`].value);
+      const draft = await api(`/api/helpers/story/${p.id}`, { body: { answers } });
+      storyDraft = { producerId: p.id, draft };
+      await helpersTab();
+      $("interviewBox").scrollIntoView({ behavior: "smooth" });
+    }).then((ok) => { if (!ok && $("stStatus")) $("stStatus").textContent = ""; });
+  };
+  const sd = $("storyDraft");
+  if (sd) {
+    $("stDiscard").onclick = () => { storyDraft = null; helpersTab(); };
+    sd.onsubmit = (e) => {
+      e.preventDefault();
+      attempt(async () => {
+        const facts = storyDraft.draft.facts.filter((_, i) => sd[`f${i}`]?.checked);
+        await patch(`/api/producers/${p.id}`, {
+          tagline: { en: sd.tEn.value, ar: sd.tAr.value },
+          story: { en: sd.sEn.value, ar: sd.sAr.value },
+          approvedFacts: [...(p.approvedFacts ?? []), ...facts],
+        });
+        await logHelper(p.id, "story", t("logStory", { n: facts.length }));
+        storyDraft = null;
+        await loadAll();
+        toast(t("saved"));
+        await helpersTab();
+      });
+    };
+  }
+}
+
+// ---------- Impact report for organisers (staff) ----------
+function barsOf(obj, label = (k) => k) {
+  const rows = Object.entries(obj).sort((a, b) => (b[1].scans ?? b[1]) - (a[1].scans ?? a[1]));
+  const val = (v) => (typeof v === "object" ? v.scans : v);
+  const max = Math.max(1, ...rows.map(([, v]) => val(v)));
+  return rows.length ? `<div class="bars">${rows.map(([k, v]) => `<div class="bar-row"><span class="bar-label">${esc(label(k))}</span>
+    <span class="bar-track"><span class="bar-fill" style="width:${(val(v) / max) * 100}%"></span></span>
+    <span class="bar-value">${val(v)}${typeof v === "object" ? ` · ${t("imOrdersShort", { n: v.orders })}` : ""}</span></div>`).join("")}</div>` : `<p class="muted">${t("none")}</p>`;
+}
+async function impactTab() {
+  const el = $("tab-impact");
+  const d = await api("/api/impact");
+  const kpi = (v, k) => `<div class="kpi"><b>${v}</b><span>${t(k)}</span></div>`;
+  el.innerHTML = `<div class="dash-head"><h1 class="grow">${t("tabImpact")}</h1><button class="ghost" onclick="window.print()">${t("imPrint")}</button></div>
+    <p class="muted">${t("imLead")}</p>
+    <div class="card"><h3>${t("imConnection")}</h3><div class="kpis">
+      ${kpi(d.scans, "imScans")}${kpi(d.visitors, "imVisitors")}${kpi(d.returning, "imReturning")}${kpi(`${d.returnRate}%`, "imReturnRate")}</div></div>
+    <div class="card"><h3>${t("imSales")}</h3><div class="kpis">
+      ${kpi(d.orders, "imOrders")}${kpi(d.ordersFromReturning, "imOrdersBack")}${kpi(d.reservations, "imReservations")}${kpi(d.reservedUnits, "imUnits")}</div></div>
+    <div class="card"><h3>${t("imCommunity")}</h3><div class="kpis">
+      ${kpi(d.producers, "imProducers")}${kpi(d.producersJoined, "imJoined")}${kpi(d.producersWithCard, "imWithCard")}${kpi(`${d.questionsAnswered}/${d.questionsToPeople}`, "imQuestions")}${kpi(d.giftScans, "imGifts")}</div></div>
+    <div class="acct-cols">
+      <div class="card"><h3>${t("imByArea")}</h3>${barsOf(d.byArea)}</div>
+      <div class="card"><h3>${t("imBySource")}</h3>${barsOf(d.bySrc, (k) => t(SOURCES[k] ?? "srcLink"))}</div>
+      <div class="card"><h3>${t("imLanguages")}</h3>${barsOf(d.languages)}</div>
+      <div class="card"><h3>${t("imHelpers")}</h3>${barsOf(d.helpers, (k) => `${AGENT[k] ?? ""} ${t(`agent_${k}`)}`)}</div>
+    </div>
+    <p class="small muted">${t("imNote")}</p>`;
 }
 
 // ---------- Form fields ----------
