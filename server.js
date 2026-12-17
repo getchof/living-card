@@ -568,6 +568,14 @@ app.patch("/api/inquiries/:id", requireAccess, h(async (req, res) => {
   res.json(hideVisitor(await db.update("inquiries", req.params.id, { status })));
 }));
 
+// Staff only: remove a spam or test order. Producers can only change an order's status.
+app.delete("/api/inquiries/:id", requireStaff, h(async (req, res) => {
+  const row = await db.find("inquiries", (q) => q.id === req.params.id);
+  if (!row) return res.status(404).json({ error: "Not found" });
+  await db.remove("inquiries", row.id);
+  res.status(204).end();
+}));
+
 // ---------- AI assistant (public, rate-limited) ----------
 app.post("/api/assistant", rateLimit("assistant", 20), h(async (req, res) => {
   const { slug, messages, lang } = req.body || {};

@@ -205,3 +205,15 @@ test("only visitors who ordered before are told to order again", async () => {
   assert.equal((await scan(other)).ordered, false);
   assert.equal((await scan(fresh, "sample-sadu-weaver")).ordered, false);
 });
+
+test("only staff can delete an order (for spam or test orders)", async () => {
+  const mine = (await ok("POST", "/api/inquiries", { body: { slug: own, type: "reorder", contact: "0500000002", quantity: 1 } })).data.id;
+  // The producer who received it can't delete it, nor can a visitor or someone signed out.
+  assert.equal((await call("DELETE", `/api/inquiries/${mine}`, { cookie: producer })).status, 401);
+  assert.equal((await call("DELETE", `/api/inquiries/${mine}`, { cookie: visitor })).status, 401);
+  assert.equal((await call("DELETE", `/api/inquiries/${mine}`)).status, 401);
+  await ok("DELETE", `/api/inquiries/${mine}`, { cookie: staff });
+  const left = (await ok("GET", "/api/inquiries", { cookie: staff })).data;
+  assert.ok(!left.some((q) => q.id === mine));
+  assert.equal((await call("DELETE", `/api/inquiries/${mine}`, { cookie: staff })).status, 404);
+});

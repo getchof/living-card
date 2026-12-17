@@ -263,6 +263,7 @@ function orderCard(r) {
     <div class="row acts">
       ${link ? `<a class="btn green" target="_blank" rel="noopener" href="${esc(link)}" ${r.status === "new" ? `data-order="${r.id}" data-to="contacted"` : ""}>${t(isPhone(r.contact) ? "replyWhatsapp" : "replyEmail")} ↗</a>` : ""}
       <button class="ghost" data-order="${r.id}" data-to="${to}">${t(label)}</button>
+      ${isStaff ? `<button class="ghost danger" data-delorder="${r.id}">${t("deleteSpam")}</button>` : ""}
     </div></article>`;
 }
 
@@ -340,6 +341,9 @@ async function ordersTab() {
     await patch(`/api/inquiries/${b.dataset.order}`, { status: b.dataset.to });
     redraw(b);
   })));
+  el.querySelectorAll("[data-delorder]").forEach((b) => (b.onclick = () => {
+    if (confirm(t("confirmDelOrder"))) attempt(async () => { await api(`/api/inquiries/${b.dataset.delorder}`, { method: "DELETE" }); await ordersTab(); });
+  }));
   el.querySelectorAll("[data-told]").forEach((a) => a.addEventListener("click", () => attempt(async () => {
     await patch(`/api/admin/subscriptions/${a.dataset.told}`, { status: "notified" });
     redraw(a);
