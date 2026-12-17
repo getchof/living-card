@@ -58,7 +58,13 @@
     <!-- Producers -->
     <section class="wrap wide" id="producers">
       <h2 class="section-title" data-t="prodTitle"></h2>
+      <h3 class="group-title" id="sampleTitle" data-t="sampleTitle" hidden></h3>
       <div class="producer-grid" id="list"><p class="muted">Loading…</p></div>
+      <div id="realWrap" hidden>
+        <h3 class="group-title" data-t="realTitle"></h3>
+        <p class="muted group-lead" data-t="realLead"></p>
+        <div class="producer-grid" id="realList"></div>
+      </div>
     </section>
 
     <!-- Community Connectors -->
@@ -104,6 +110,8 @@
         s2t: "Bring the card to life", s2d: "Point your camera at the front of the card and the maker's video plays right on it, with Arabic and English captions.",
         s3t: "Ask and order again", s3d: "An assistant answers from the producer's own information. Order again from home, or reach a real person when you need one.",
         prodTitle: "Producers on Dhafra Connect", visit: "Visit", products: "products", available: "available", sample: "sample", none: "No producers yet.",
+        sampleTitle: "Sample producers (demo)", realTitle: "Producers who joined", newBadge: "New",
+        realLead: "Real Al Dhafra producers who signed up on their own. Their pages grow as they add their story, video and products.",
         ccEyebrow: "Opportunities for young people", ccTitle: "Community Connectors",
         ccLead: "Young people from Al Dhafra help local producers go digital and earn from it. They are the bridge between traditional crafts and the visitors who loved them.",
         cc1: "Record each producer's meet-the-maker video", cc2: "Translate product stories into Arabic and English", cc3: "Build catalogues and keep stock up to date", cc4: "Answer the questions the assistant can't",
@@ -124,6 +132,8 @@
         s2t: "أحيِ البطاقة", s2d: "وجّه الكاميرا نحو واجهة البطاقة ليظهر فيديو الصانع عليها مباشرة، مع ترجمة بالعربية والإنجليزية.",
         s3t: "اسأل واطلب مجدداً", s3d: "مساعد يجيب من معلومات المنتج نفسه. اطلب مجدداً من منزلك، أو تواصل مع شخص حقيقي عند الحاجة.",
         prodTitle: "المنتجون على ظفرة كونكت", visit: "زيارة", products: "منتجات", available: "متوفر", sample: "تجريبي", none: "لا يوجد منتجون بعد.",
+        sampleTitle: "منتجون تجريبيون (عرض)", realTitle: "منتجون انضموا إلينا", newBadge: "جديد",
+        realLead: "منتجون حقيقيون من الظفرة سجّلوا بأنفسهم. تكتمل صفحاتهم كلما أضافوا قصتهم والفيديو والمنتجات.",
         ccEyebrow: "فرص للشباب", ccTitle: "الموصّلون المجتمعيون",
         ccLead: "شباب من الظفرة يساعدون المنتجين المحليين على التحول الرقمي ويكسبون من ذلك. هم الجسر بين الحرف التقليدية والزوار الذين أحبّوها.",
         cc1: "تصوير فيديو تعريفي لكل منتج", cc2: "ترجمة قصص المنتجات إلى العربية والإنجليزية", cc3: "بناء الكتالوجات وتحديث الكميات", cc4: "الإجابة عن الأسئلة التي لا يعرفها المساعد",
@@ -150,17 +160,16 @@
       }
     }
 
-    async function renderProducers() {
-      const box = document.getElementById("list");
-      if (!list.length) return (box.innerHTML = `<p class="muted">${T[lang].none}</p>`);
-      box.innerHTML = list.map((p) => {
-        const avail = p.products.filter((x) => x.availability !== "out").length;
-        const photos = p.products.filter((x) => x.image).slice(0, 3);
-        return `
+    // Sample producers and real producers who joined are shown as two groups.
+    function card(p) {
+      const avail = p.products.filter((x) => x.availability !== "out").length;
+      const photos = p.products.filter((x) => x.image).slice(0, 3);
+      const badge = p.isSample ? `<span class="sample-badge">${T[lang].sample}</span>` : `<span class="new-badge">${T[lang].newBadge}</span>`;
+      return `
         <a class="pcard" href="/p/${p.slug}?src=link">
           <div class="pcard-art" data-art="${p.id}">${p.media?.arFront ? `<img src="${esc(p.media.arFront)}" alt="">` : ""}</div>
           <div class="pcard-body">
-            <div class="row"><strong class="grow">${esc(L(p.name))}</strong>${p.isSample ? `<span class="sample-badge">${T[lang].sample}</span>` : ""}</div>
+            <div class="row"><strong class="grow">${esc(L(p.name))}</strong>${badge}</div>
             <div class="small muted">${esc([L(p.tagline), p.location].filter(Boolean).join(" · "))}</div>
             ${photos.length ? `<div class="pcard-photos">${photos.map((x) => `<img src="${esc(x.image)}" alt="${esc(L(x.name))}">`).join("")}</div>` : ""}
             <div class="row" style="justify-content:space-between;margin-top:.6rem">
@@ -169,8 +178,20 @@
             </div>
           </div>
         </a>`;
-      }).join("");
-      for (const el of box.querySelectorAll(".pcard-art:empty")) {
+    }
+
+    async function renderProducers() {
+      const box = document.getElementById("list");
+      const realBox = document.getElementById("realList");
+      if (!list.length) return (box.innerHTML = `<p class="muted">${T[lang].none}</p>`);
+      const samples = list.filter((p) => p.isSample);
+      const real = list.filter((p) => !p.isSample);
+      // Only label the groups when there are both kinds.
+      document.getElementById("sampleTitle").hidden = !(samples.length && real.length);
+      document.getElementById("realWrap").hidden = !real.length;
+      box.innerHTML = (real.length ? samples : list).map(card).join("");
+      realBox.innerHTML = real.length && samples.length ? real.map(card).join("") : "";
+      for (const el of document.querySelectorAll("#producers .pcard-art:empty")) {
         el.append(await drawCardFront(document.createElement("canvas"), list.find((x) => x.id === el.dataset.art)));
       }
     }

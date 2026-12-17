@@ -414,3 +414,8 @@ body:has(dialog[open]) { overflow: hidden; }
 
 /* "Made in Al Dhafra" label next to the producer's name. */
 .local-pill { background: #e6f0e8; color: var(--palm); border: 1px solid #b9d3bf; white-space: nowrap; }
+
+/* Home: sample producers and producers who joined, as two groups. */
+.group-title { font-size: 1.15rem; margin: 1.4rem 0 .6rem; color: var(--date); }
+.group-lead { margin: -.3rem 0 .8rem; }
+.new-badge { font-size: .75rem; padding: .1rem .55rem; border-radius: 999px; background: #e6f0e8; color: var(--palm); border: 1px solid #b9d3bf; white-space: nowrap; }
