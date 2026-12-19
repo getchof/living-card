@@ -15,9 +15,22 @@ A QR + AR + AI community commerce platform for Al Dhafra producers.
 | **Try it as a visitor** | https://living-card-sable.vercel.app/p/sample-date-farm (a Sadu weaver: `/p/sample-sadu-weaver`) |
 | **Sign up as a producer** | https://living-card-sable.vercel.app/account?mode=signup&role=producer |
 | **Staff dashboard** | `/login` (staff password shared with the judges privately) |
+| **For the judges** | [JUDGES.md](JUDGES.md): how to try it, what is live and what is sample data, data flow, and where the new ideas are in the code |
 | **User testing** | [TESTING.md](TESTING.md) · **Submission text:** [SUBMISSION.md](SUBMISSION.md) |
 
 Every producer gets a Living Card. Visitors scan it at the festival, and the card comes to life: the producer's video plays on top of it in AR, with Arabic/English captions. Visitors can ask an AI assistant about the products and send an "order again" request. Months later, at home, the same card still works. Young **Community Connectors** register producers, record their videos, and answer the questions the AI can't.
+
+## Changes since Milestone 3
+
+Milestone 3 was submitted on 15 December. Since then (commits from 17 December):
+
+- **From user testing:** scanning tips on the AR screen after 7 seconds; a "Meet the maker" card in AR for producers without a video; a sample maker video with Arabic and English subtitles for the Sadu weaver.
+- **🌐 Other language:** after Arabic and English, the visitor page and the assistant in any language, translated by AI, cached and labelled.
+- **🎁 Gift a Living Card**, **🧵 Sadu collection**, and a live **"Ready now"** chip on the AR card with one-tap order links.
+- **🤝 AI helpers** (harvest messenger, story helper, Connector's copilot, price check) that prepare while a person approves, with an activity log.
+- **📈 Impact report** for organisers.
+- **Moderation:** staff can delete spam or test orders. The home page shows sample producers and producers who joined as two groups.
+- **Tests:** from 78 to 81 automated tests. **Docs:** this README, [JUDGES.md](JUDGES.md) and [TESTING.md](TESTING.md).
 
 ---
 
