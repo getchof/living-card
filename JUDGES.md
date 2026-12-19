@@ -118,7 +118,7 @@ All records are JSON rows in one Postgres table, `lc_records (tbl, id, seq, data
   npm install
   cp .env.example .env      # GEMINI_API_KEY for AI; without it the app runs in offline mode
   npm start                 # http://localhost:3000, staff password "dhafra-demo" until ADMIN_PASSWORD is set
-  npm test                  # 81 automated tests on temporary data, no API keys needed
+  npm test                  # 116 automated tests on temporary data, no API keys needed
   ```
 - **AI chain:** each call tries Gemini models in order, then xAI Grok (assistant only), then an offline keyword mode. All AI output is structured JSON and checked before use ([lib/gemini.js](lib/gemini.js), [lib/assistant.js](lib/assistant.js)).
 - **Security:** hashed passwords; a producer account can only read and change its own rows (`owns()` and `visible()` in [server.js](server.js)); customer contacts are visible only to that producer and staff; rate limits on every public endpoint; tests in [test/access.test.js](test/access.test.js).

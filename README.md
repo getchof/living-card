@@ -22,22 +22,41 @@ Every producer gets a Living Card. Visitors scan it at the festival, and the car
 
 ## Changes since Milestone 3
 
-Milestone 3 was submitted on 15 December. Since then (commits from 17 December):
+Milestone 3 was submitted on 15 December. Everything below was added between 16 and 19 December, grouped by the problem it solves. Each part is live at https://living-card-sable.vercel.app.
 
-- **From user testing:** scanning tips on the AR screen after 7 seconds; a "Meet the maker" card in AR for producers without a video; a sample maker video with Arabic and English subtitles for the Sadu weaver.
+**From our testers (15 December)**
+- **Scanning tips** appear on the AR screen if the card isn't found within 7 seconds; one tester got stuck there on Android.
+- A **"Meet the maker" card** in AR for producers who have no video yet, and a sample maker video with Arabic and English subtitles for the Sadu weaver.
+- A clearer **Order now / Next harvest** choice when ordering.
+
+**Getting the order to the buyer** (our biggest gap: buyers live hours away from Liwa)
+- **🚚 Dhafra Run delivery:** when ordering, the buyer chooses *collect from the farm*, *pickup in Abu Dhabi, Dubai or Al Ain on the next Dhafra Run*, or *delivery arranged with the producer*. On a Dhafra Run, orders from Al Dhafra travel together once a week, driven by a Community Connector, so there is no courier fee per order. The dashboard's **Dhafra Run** list groups orders by day and city. *Built in the app; no run has been driven yet.*
+- **💬 The order reaches the producer on WhatsApp:** after ordering, the main button sends the whole order (a short order code, product, quantity, total and how to get it) to the producer's WhatsApp, in the visitor's language. No bot or WhatsApp business account needed.
+- **💬 Order on WhatsApp in one tap:** every product also has a WhatsApp button with the order already written.
+
+**Less work for producers**
+- **📱 Stock remote:** a private link and QR for each producer. On their phone they tap **In stock / Low / Finished** for each product, with no sign-in. A new link stops the old one.
+- **📣 Share kit:** share the page on WhatsApp, copy the link, print an **A4 stall poster** with a big QR code and the products (`/poster/:slug`), or download a **picture for WhatsApp Status or Instagram**. Poster and Status scans are counted separately.
+
+**Helping visitors find what they want**
+- **🔎 Find a producer:** search by name or product, and filter by category (dates, honey, Sadu & crafts, food) and area.
+- **Forgiving search:** small typos (`mnago`, `khals`), plurals, Arabic spelling variants (`التمور`) and English/Arabic words for the same thing (`dates` = `تمر` = `tamr`).
+- **🙋 Ask for it:** when a search finds nothing, the visitor can say they want it and, with consent, be told when someone sells it. Producers see *"Visitors are asking for: camel cheese · 2 people"* (words and counts only); staff see the full list under Impact. It shows what visitors want that Al Dhafra doesn't sell yet.
+
+**Visitors keep coming back**
 - **🌐 Other language:** after Arabic and English, the visitor page and the assistant in any language, translated by AI, cached and labelled.
-- **🎁 Gift a Living Card**, **🧵 Sadu collection**, and a live **"Ready now"** chip on the AR card with one-tap order links.
+- **🎁 Gift a Living Card**, a **🧵 Sadu collection** on the visitor's account, and a live **"Ready now"** chip on the AR card with one-tap order links.
+
+**For Community Connectors and organisers**
 - **🤝 AI helpers** (harvest messenger, story helper, Connector's copilot, price check) that prepare while a person approves, with an activity log.
-- **📈 Impact report** for organisers.
-- **🙋 Ask for it:** when a search finds nothing, the visitor can tap **Ask for it** (and, with consent, leave a contact to be told when someone sells it). Producers see *"Visitors are asking for: camel cheese · 2 people"* on their dashboard home, words and counts only. Staff see the full list under Impact, with a ready WhatsApp or email message for anyone who wants to be told. A signal for producers, and for new local businesses.
-- **🔎 Find a producer:** search by name or product, and filter by category (dates, honey, Sadu & crafts, food) and area, on the home page.
-- **💬 Order on WhatsApp in one tap:** each product has a WhatsApp button with the order already written (product, quantity, price) in the visitor's language, next to the order form.
-- **🚚 Dhafra Run delivery:** when ordering, the buyer chooses *collect from the farm*, *pickup in Abu Dhabi, Dubai or Al Ain on the next Dhafra Run* (a weekly day when orders from Al Dhafra travel together, driven by a Connector), or *delivery arranged with the producer*. The dashboard has a **Dhafra Run** list grouped by day and city.
-- **💬 The order reaches the producer on WhatsApp:** after ordering, the main button sends the whole order (code, product, quantity, total and how to get it) to the producer's WhatsApp, in the visitor's language. No bot or WhatsApp business account needed.
-- **📱 Stock remote:** a private link and QR for each producer. On their phone, they tap **In stock / Low / Finished** for each product, with no sign-in and no dashboard. A new link stops the old one.
-- **📣 Share kit for producers:** share the page on WhatsApp, copy the link, print an **A4 stall poster** with a big QR code (`/poster/:slug`), or download a **picture for WhatsApp Status or Instagram** with the QR and products. Poster and Status scans are counted separately.
+- **📈 Impact report:** returning visitors, orders from people who came back, by area and language.
 - **Moderation:** staff can delete spam or test orders. The home page shows sample producers and producers who joined as two groups.
-- **Tests:** from 78 to 81 automated tests. **Docs:** this README, [JUDGES.md](JUDGES.md) and [TESTING.md](TESTING.md).
+
+**Sustainability**
+- A **costed model** in [section 7](#7-sustainability-who-pays-for-what-our-proposal-not-yet-tested-with-customers): card printing, Connector pay, hosting and the Dhafra Run, which breaks even at about 23 parcels. All figures are marked as estimates.
+
+**Quality**
+- **Tests:** from 78 to 116 automated tests, including access control, delivery choices, the private stock link and the search. **Docs:** this README, [JUDGES.md](JUDGES.md) and [TESTING.md](TESTING.md).
 
 ---
 
@@ -211,7 +230,7 @@ With consent and in aggregate only (the **Impact** report):
 npm install
 cp .env.example .env      # set ADMIN_PASSWORD and GEMINI_API_KEY (and/or XAI_API_KEY)
 npm start                 # http://localhost:3000
-npm test                  # 81 automated tests, no API keys needed
+npm test                  # 116 automated tests, no API keys needed
 ```
 
 | Page | URL | Who |
