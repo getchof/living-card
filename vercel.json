@@ -4,6 +4,7 @@
   "rewrites": [
     { "source": "/p/:slug", "destination": "/p.html" },
     { "source": "/card/:slug", "destination": "/card.html" },
+    { "source": "/poster/:slug", "destination": "/poster.html" },
     { "source": "/ar/:slug", "destination": "/ar.html" }
   ]
 }

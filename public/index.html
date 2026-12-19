@@ -58,6 +58,12 @@
     <!-- Producers -->
     <section class="wrap wide" id="producers">
       <h2 class="section-title" data-t="prodTitle"></h2>
+      <div class="finder" role="search">
+        <input type="search" id="q" autocomplete="off" />
+        <div class="chips" id="cats"></div>
+        <select id="area"></select>
+      </div>
+      <p class="muted" id="noMatch" hidden></p>
       <h3 class="group-title" id="sampleTitle" data-t="sampleTitle" hidden></h3>
       <div class="producer-grid" id="list"><p class="muted">Loading…</p></div>
       <div id="realWrap" hidden>
@@ -115,6 +121,15 @@
         ccEyebrow: "Opportunities for young people", ccTitle: "Community Connectors",
         ccLead: "Young people from Al Dhafra help local producers go digital and earn from it. They are the bridge between traditional crafts and the visitors who loved them.",
         cc1: "Record each producer's meet-the-maker video", cc2: "Translate product stories into Arabic and English", cc3: "Build catalogues and keep stock up to date", cc4: "Answer the questions the assistant can't",
+    search: "Search a producer or product (dates, honey, Sadu…)",
+    all: "All",
+    cDates: "Dates",
+    cHoney: "Honey",
+    cCrafts: "Sadu & crafts",
+    cFood: "Food",
+    anyArea: "All areas",
+    noMatch: "No producer matches. Try another word or category.",
+    clear: "Show all",
         foot: "The Living Card · Dhafra Connect",
       },
       ar: {
@@ -137,6 +152,15 @@
         ccEyebrow: "فرص للشباب", ccTitle: "الموصّلون المجتمعيون",
         ccLead: "شباب من الظفرة يساعدون المنتجين المحليين على التحول الرقمي ويكسبون من ذلك. هم الجسر بين الحرف التقليدية والزوار الذين أحبّوها.",
         cc1: "تصوير فيديو تعريفي لكل منتج", cc2: "ترجمة قصص المنتجات إلى العربية والإنجليزية", cc3: "بناء الكتالوجات وتحديث الكميات", cc4: "الإجابة عن الأسئلة التي لا يعرفها المساعد",
+    search: "ابحث عن منتِج أو منتج (تمر، عسل، سدو…)",
+    all: "الكل",
+    cDates: "تمور",
+    cHoney: "عسل",
+    cCrafts: "سدو وحرف",
+    cFood: "أطعمة",
+    anyArea: "كل المناطق",
+    noMatch: "لا يوجد منتِج مطابق. جرّب كلمة أو فئة أخرى.",
+    clear: "عرض الكل",
         foot: "البطاقة الحية · ظفرة كونكت",
       },
     };
@@ -180,16 +204,53 @@
         </a>`;
     }
 
+    // ---------- Finder: search, category and area ----------
+    const CATS = {
+      dates: [/^dates-|^date-paste$/, /date|khalas|fard|medjool|tamr|تمر|خلاص|مجهول|دبس/i],
+      honey: [/^honey$/, /honey|sidr|samar|عسل|سدر|سمر/i],
+      crafts: [/^crafts-/, /sadu|weav|craft|basket|khoos|cushion|bag|سدو|نسيج|خوص|حرف/i],
+      food: [/^(ghee|camel-milk|spices|other)$/, /ghee|milk|spice|saffron|food|bread|سمن|حليب|بهارات|زعفران|خبز/i],
+    };
+    const find = { q: "", cat: "", area: "" };
+    const areaOf = (p) => String(p.location || "Al Dhafra").split(",")[0].trim();
+    const textOf = (p) => [p.name?.en, p.name?.ar, p.tagline?.en, p.tagline?.ar, p.location, ...p.products.flatMap((x) => [x.name?.en, x.name?.ar, x.description?.en, x.description?.ar])].join(" ").toLowerCase();
+    const inCat = (p, cat) => p.products.some((x) => CATS[cat][0].test(x.category || "") || CATS[cat][1].test(`${x.name?.en} ${x.name?.ar}`)) || (!p.products.length && CATS[cat][1].test(textOf(p)));
+    const matches = (p) =>
+      (!find.q || find.q.split(/\s+/).every((w) => textOf(p).includes(w))) && (!find.cat || inCat(p, find.cat)) && (!find.area || areaOf(p) === find.area);
+
+    function renderFinder() {
+      const q = document.getElementById("q");
+      q.placeholder = T[lang].search;
+      q.setAttribute("aria-label", T[lang].search);
+      const used = Object.keys(CATS).filter((c) => list.some((p) => inCat(p, c)));
+      const labels = { dates: "cDates", honey: "cHoney", crafts: "cCrafts", food: "cFood" };
+      document.getElementById("cats").innerHTML = ["", ...used].map((c) =>
+        `<button type="button" class="chip-btn" data-cat="${c}" aria-pressed="${find.cat === c}">${T[lang][c ? labels[c] : "all"]}</button>`).join("");
+      const areas = [...new Set(list.map(areaOf))].sort();
+      const area = document.getElementById("area");
+      area.hidden = areas.length < 2;
+      area.setAttribute("aria-label", T[lang].anyArea);
+      area.innerHTML = `<option value="">${T[lang].anyArea}</option>` + areas.map((a) => `<option ${a === find.area ? "selected" : ""}>${esc(a)}</option>`).join("");
+      document.querySelectorAll("#cats [data-cat]").forEach((b) => (b.onclick = () => { find.cat = b.dataset.cat; renderFinder(); renderProducers(); }));
+    }
+    document.getElementById("q").oninput = (e) => { find.q = e.target.value.trim().toLowerCase(); renderProducers(); };
+    document.getElementById("area").onchange = (e) => { find.area = e.target.value; renderProducers(); };
+
     async function renderProducers() {
       const box = document.getElementById("list");
       const realBox = document.getElementById("realList");
       if (!list.length) return (box.innerHTML = `<p class="muted">${T[lang].none}</p>`);
-      const samples = list.filter((p) => p.isSample);
-      const real = list.filter((p) => !p.isSample);
+      const shown = list.filter(matches);
+      const none = document.getElementById("noMatch");
+      none.hidden = Boolean(shown.length);
+      none.innerHTML = `${T[lang].noMatch} <button type="button" class="link" id="clearFind">${T[lang].clear}</button>`;
+      document.getElementById("clearFind").onclick = () => { Object.assign(find, { q: "", cat: "", area: "" }); document.getElementById("q").value = ""; renderFinder(); renderProducers(); };
+      const samples = shown.filter((p) => p.isSample);
+      const real = shown.filter((p) => !p.isSample);
       // Only label the groups when there are both kinds.
       document.getElementById("sampleTitle").hidden = !(samples.length && real.length);
       document.getElementById("realWrap").hidden = !real.length;
-      box.innerHTML = (real.length ? samples : list).map(card).join("");
+      box.innerHTML = (real.length ? samples : shown).map(card).join("");
       realBox.innerHTML = real.length && samples.length ? real.map(card).join("") : "";
       for (const el of document.querySelectorAll("#producers .pcard-art:empty")) {
         el.append(await drawCardFront(document.createElement("canvas"), list.find((x) => x.id === el.dataset.art)));
@@ -208,6 +269,7 @@
     document.getElementById("langBtn").onclick = () => {
       lang = lang === "ar" ? "en" : "ar";
       renderText();
+      renderFinder();
       renderProducers();
     };
 
@@ -215,6 +277,7 @@
     api("/api/users/me").then((r) => { user = r.user; if (user) renderText(); }).catch(() => {});
     list = await api("/api/producers");
     renderHero();
+    renderFinder();
     renderProducers();
   </script>
 </body>

@@ -67,7 +67,15 @@ function videoHtml(url) {
   return `<div class="video"><video src="${esc(url)}" controls playsinline preload="metadata">${tracks}</video></div>`;
 }
 
-const waLink = () => `https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(`${L(producer.name)} – The Living Card`)}`;
+const fillT = (k, v) => t(k).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? m);
+const pageUrl = () => `${location.origin}/p/${slug}?src=share`;
+const waLink = () => `https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(fillT("waAskText", { producer: L(producer.name), url: pageUrl() }))}`;
+// The whole order written out, in the visitor's language, ready to send to the producer.
+const waOrderLink = (p, qty = 1) => {
+  const price = p.price > 0 ? ` (${p.price} ${p.currency}${p.size ? ` / ${p.size}` : ""})` : "";
+  const text = fillT("waOrderText", { producer: L(producer.name), qty, product: L(p.name), price, url: pageUrl() });
+  return `https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(text)}`;
+};
 const isSaved = () => Boolean(visit?.saved || account?.savedProducerIds?.includes(producer.id));
 // Someone who has ordered from this producer before sees "Order again"; everyone else sees "Order".
 const orderedKey = () => `lc_ordered_${producer.id}`;
@@ -91,7 +99,10 @@ function productHtml(p) {
           <span class="price">${priceText(p)}${p.size ? ` <small>/ ${esc(p.size)}</small>` : ""}</span>
           <span class="pill ${p.availability}"><span aria-hidden="true">${{ in_stock: "✓", low: "!", out: "✕" }[p.availability] ?? ""}</span> ${esc(t(p.availability))}</span>
         </div>
-        <button class="wide-btn ${out ? "ghost" : ""}" data-order="${p.id}">${esc(out ? t("reserve") : orderWord())}</button>
+        <div class="prod-acts">
+          <button class="grow ${out ? "ghost" : ""}" data-order="${p.id}">${esc(out ? t("reserve") : orderWord())}</button>
+          ${!out && producer.whatsapp ? `<a class="btn green wa-btn" target="_blank" rel="noopener" href="${esc(waOrderLink(p))}" aria-label="${esc(t("waOrderLabel"))}: ${esc(L(p.name))}">${esc(t("waOrder"))}</a>` : ""}
+        </div>
       </div>
     </div>`;
 }
@@ -409,10 +420,14 @@ function renderSheet() {
           : `<label class="row consent"><input type="checkbox" name="consent" required /> <span>${esc(t("notifyConsent"))}</span></label>`}
         <p class="form-err" role="alert"></p>
         <button class="big wide-btn">${esc(t(kind === "order" ? "submit" : "notifySubmit"))}</button>
+        ${kind === "order" && p && producer.whatsapp ? `<p class="center small"><a id="waSheet" target="_blank" rel="noopener" href="${esc(waOrderLink(p))}">${esc(t("waOrSheet"))} ↗</a></p>` : ""}
         <p class="small muted center">${esc(t(kind === "order" ? "orderNote" : "notifyLead"))}</p>
       </form>`;
     box.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { sheet.contact = $("sheetForm").contact.value; sheet.kind = b.dataset.kind; renderSheet(); }));
     box.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => { const q = $("qty"); q.value = Math.min(999, Math.max(1, (Number(q.value) || 1) + Number(b.dataset.step))); }));
+    const syncWa = () => { const w = $("waSheet"); if (w) w.href = waOrderLink(p, Math.min(999, Math.max(1, Number($("qty").value) || 1))); };
+    box.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", syncWa));
+    $("qty")?.addEventListener("input", syncWa);
     $("sheetForm").onsubmit = submitSheet;
   }
   wireClose(box);

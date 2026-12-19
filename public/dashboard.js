@@ -117,7 +117,7 @@ async function loadOrders() {
 }
 
 // ---------- Home ----------
-const SOURCES = { card: "srcCard", pack: "srcPack", link: "srcLink", ar: "srcAr", share: "srcShare", gift: "srcGift" };
+const SOURCES = { card: "srcCard", pack: "srcPack", link: "srcLink", ar: "srcAr", share: "srcShare", gift: "srcGift", poster: "srcPoster", status: "srcStatus" };
 function sourceChart(bySrc) {
   const max = Math.max(...Object.keys(SOURCES).map((k) => bySrc[k] || 0));
   if (!max) return `<p class="muted small">${t("noScans")}</p>`;
@@ -149,6 +149,40 @@ function checklist(p) {
   </div>`;
 }
 
+// Share kit: everything a producer needs to bring visitors to their page.
+const shareUrl = (p, src = "share") => `${location.origin}/p/${p.slug}?src=${src}`;
+function shareKit(p) {
+  const text = t("skShareText", { name: L(p.name), url: shareUrl(p) });
+  return `<div class="card share-kit"><h2>${t("skTitle")}</h2><p class="small muted">${t("skLead")}</p>
+    <div class="row acts">
+      <a class="btn green" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">${t("skWhatsapp")} ↗</a>
+      <button class="ghost" data-sk="copy">${t("skCopy")}</button>
+      <a class="btn ghost" href="/poster/${p.slug}" target="_blank">${t("skPoster")} ↗</a>
+      <button class="ghost" data-sk="image">${t("skImage")}</button>
+    </div><div id="skOut"></div></div>`;
+}
+function wireShareKit(el, p) {
+  el.querySelector("[data-sk=copy]").onclick = () => attempt(async () => { await navigator.clipboard.writeText(shareUrl(p)); toast(t("skCopied")); });
+  el.querySelector("[data-sk=image]").onclick = (e) => attempt(async () => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    $("skOut").innerHTML = `<p class="muted">${t("skMaking")}</p>`;
+    try {
+      const { shareImage } = await import("/sharekit.js");
+      const blob = await shareImage(p, dashLang());
+      const file = new File([blob], `${p.slug}-status.png`, { type: "image/png" });
+      const url = URL.createObjectURL(blob);
+      $("skOut").innerHTML = `<p><b>${t("skReady")}</b></p><img class="sk-preview" src="${url}" alt="${t("skImage")}">
+        <div class="row acts">${navigator.canShare?.({ files: [file] }) ? `<button id="skSend">${t("skSend")}</button>` : ""}
+        <a class="btn ghost" href="${url}" download="${file.name}">⬇ ${t("skDownload")}</a></div>`;
+      const send = $("skSend");
+      if (send) send.onclick = () => navigator.share({ files: [file], text: t("skShareText", { name: L(p.name), url: shareUrl(p, "status") }) }).catch(() => {});
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
 async function homeTab() {
   const el = $("tab-home");
   const p = me();
@@ -163,6 +197,7 @@ async function homeTab() {
       <a class="btn ghost small" href="/p/${p.slug}?src=link" target="_blank">${t("visitorPage")} ↗</a>
       ${hasCard(p) ? `<a class="btn ghost small" href="/card/${p.slug}" target="_blank">${t("printCard")} ↗</a>` : ""}</div>
     ${checklist(p)}
+    ${shareKit(p)}
     <h2>${t("todoTitle")}</h2>
     <div class="todo">${todo.map(([view, label]) => `
       <button type="button" class="${o.open[view] && view !== "reservations" ? "attn" : ""}" data-view="${view}"><b>${o.open[view]}</b><span>${t(label)}</span></button>`).join("")}</div>
@@ -190,6 +225,7 @@ async function homeTab() {
     adding = "speak";
     go("products");
   }));
+  wireShareKit(el, p);
   el.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { orderView = b.dataset.view; go("orders"); }));
   el.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { pick(b.dataset.open); go("home"); }));
   // Staff moderation: hide or show a producer on the public homepage list.

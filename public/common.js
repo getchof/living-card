@@ -118,6 +118,11 @@ export const I18N = {
     createAccount: "Create an account",
     askPrice: "Ask for the price",
     noThanks: "No thanks",
+    waOrder: "WhatsApp",
+    waOrderLabel: "Order on WhatsApp",
+    waOrSheet: "Or send this order on WhatsApp",
+    waOrderText: "Hello {producer}! I would like to order {qty} × {product}{price}. I found you on The Living Card: {url}",
+    waAskText: "Hello {producer}! I have a question. I found you on The Living Card: {url}",
     lang: "العربية",
   },
   ar: {
@@ -238,6 +243,11 @@ export const I18N = {
     createAccount: "أنشئ حساباً",
     askPrice: "اسأل عن السعر",
     noThanks: "لا، شكراً",
+    waOrder: "واتساب",
+    waOrderLabel: "اطلب عبر واتساب",
+    waOrSheet: "أو أرسل هذا الطلب عبر واتساب",
+    waOrderText: "مرحباً {producer}! أود طلب {qty} × {product}{price}. وجدتكم عبر البطاقة الحية: {url}",
+    waAskText: "مرحباً {producer}! لدي سؤال. وجدتكم عبر البطاقة الحية: {url}",
     lang: "English",
   },
 };

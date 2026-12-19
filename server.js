@@ -26,7 +26,7 @@ if (!blobEnabled) app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "1h" 
 
 const now = () => new Date().toISOString();
 const baseUrl = (req) => process.env.PUBLIC_BASE_URL?.replace(/\/$/, "") || `${req.protocol}://${req.get("host")}`;
-const SOURCES = new Set(["card", "pack", "link", "ar", "share", "gift"]);
+const SOURCES = new Set(["card", "pack", "link", "ar", "share", "gift", "poster", "status"]);
 const AVAIL = new Set(["in_stock", "low", "out"]);
 // Wrap async handlers so a rejected promise reaches the error handler.
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -102,6 +102,7 @@ function publicMedia(p) {
 // ---------- Pages (local; on Vercel see vercel.json rewrites) ----------
 app.get("/p/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "p.html")));
 app.get("/card/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "card.html")));
+app.get("/poster/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "poster.html")));
 app.get("/ar/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "ar.html")));
 
 // ---------- Auth ----------

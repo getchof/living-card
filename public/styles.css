@@ -444,3 +444,21 @@ body:has(dialog[open]) { overflow: hidden; }
 .card.helper { border-inline-start: 4px solid #c58b3a; }
 .hv-msg { border-top: 1px dashed var(--line); padding-top: .6rem; margin-top: .6rem; }
 .hv-msg textarea { width: 100%; }
+
+/* Home: find a producer */
+.finder { display: grid; grid-template-columns: 1fr auto; gap: .6rem; margin: -.4rem 0 1.2rem; }
+.finder input[type="search"] { font-size: 1rem; padding: .75rem .9rem; }
+.finder .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem; }
+.finder select { width: auto; }
+.chip-btn { background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: .4rem .9rem; }
+.chip-btn:hover { border-color: var(--date); background: #fffaf2; }
+.chip-btn[aria-pressed="true"] { background: var(--date); border-color: var(--date); color: #fff; }
+@media (max-width: 600px) { .finder { grid-template-columns: 1fr; } .finder select { width: 100%; } }
+
+/* Visitor page: Order and WhatsApp side by side */
+.prod-acts { display: flex; gap: .4rem; margin-top: auto; }
+.prod-acts .wa-btn { flex: none; padding-inline: .8rem; }
+
+/* Dashboard: share kit */
+.share-kit h2 { margin-bottom: .2rem; }
+.sk-preview { display: block; width: 180px; border-radius: 12px; border: 1px solid var(--line); margin: .4rem 0; }

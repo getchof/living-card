@@ -29,6 +29,9 @@ Milestone 3 was submitted on 15 December. Since then (commits from 17 December):
 - **🎁 Gift a Living Card**, **🧵 Sadu collection**, and a live **"Ready now"** chip on the AR card with one-tap order links.
 - **🤝 AI helpers** (harvest messenger, story helper, Connector's copilot, price check) that prepare while a person approves, with an activity log.
 - **📈 Impact report** for organisers.
+- **🔎 Find a producer:** search by name or product, and filter by category (dates, honey, Sadu & crafts, food) and area, on the home page.
+- **💬 Order on WhatsApp in one tap:** each product has a WhatsApp button with the order already written (product, quantity, price) in the visitor's language, next to the order form.
+- **📣 Share kit for producers:** share the page on WhatsApp, copy the link, print an **A4 stall poster** with a big QR code (`/poster/:slug`), or download a **picture for WhatsApp Status or Instagram** with the QR and products. Poster and Status scans are counted separately.
 - **Moderation:** staff can delete spam or test orders. The home page shows sample producers and producers who joined as two groups.
 - **Tests:** from 78 to 81 automated tests. **Docs:** this README, [JUDGES.md](JUDGES.md) and [TESTING.md](TESTING.md).
 
