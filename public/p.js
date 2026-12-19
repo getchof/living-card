@@ -70,6 +70,21 @@ function videoHtml(url) {
 const fillT = (k, v) => t(k).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? m);
 const pageUrl = () => `${location.origin}/p/${slug}?src=share`;
 const waLink = () => `https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(fillT("waAskText", { producer: L(producer.name), url: pageUrl() }))}`;
+// The Dhafra Run: the next scheduled day orders travel to city pickup points.
+let run = null;
+const runDay = () => (run ? new Date(`${run.date}T12:00:00Z`).toLocaleDateString(lang === "ar" ? "ar-AE" : "en-GB", { weekday: "long", day: "numeric", month: "long" }) : "");
+// The confirmed order, with its code and delivery choice, sent by the visitor to the producer's WhatsApp.
+function waSentLink(p, sent) {
+  const price = p?.price > 0 ? ` (${p.price * sent.qty} ${p.currency})` : "";
+  const how = sent.delivery === "pickup"
+    ? fillT("howRun", { city: L(run?.cities?.[sent.city]) || sent.city, date: runDay() })
+    : t(sent.delivery === "farm" ? "howFarm" : "howArranged");
+  const text = fillT("waFull", {
+    producer: L(producer.name), code: sent.code, qty: sent.qty, product: p ? L(p.name) : t("general"), price, how,
+    name: sent.name ? fillT("nameLine", { name: sent.name }) : "",
+  }).trim();
+  return `https://wa.me/${producer.whatsapp}?text=${encodeURIComponent(text)}`;
+}
 // The whole order written out, in the visitor's language, ready to send to the producer.
 const waOrderLink = (p, qty = 1) => {
   const price = p.price > 0 ? ` (${p.price} ${p.currency}${p.size ? ` / ${p.size}` : ""})` : "";
@@ -383,6 +398,19 @@ function openOrder(productId) {
 const sheetHead = (title) =>
   `<div class="sheet-head"><h2 tabindex="-1">${title}</h2><button type="button" class="ghost small" data-close aria-label="${esc(t("close"))}">✕</button></div>`;
 
+function deliveryHtml() {
+  const pick = sheet.delivery ?? "farm";
+  const opt = (v, title, sub) => `<label class="get-opt"><input type="radio" name="delivery" value="${v}" ${pick === v ? "checked" : ""} />
+    <span><b>${esc(title)}</b><small>${esc(sub)}</small></span></label>`;
+  return `<fieldset class="get"><legend>${esc(t("getTitle"))}</legend>
+    ${opt("farm", t("getFarm"), t("getFarmD"))}
+    ${run ? opt("pickup", t("getRun"), fillT("getRunD", { date: runDay() })) : ""}
+    ${pick === "pickup" && run ? `<div class="get-city"><label for="city">${esc(t("getCity"))}</label>
+      <select id="city" name="city">${Object.entries(run.cities).map(([k, v]) => `<option value="${k}" ${sheet.city === k ? "selected" : ""}>${esc(L(v))}</option>`).join("")}</select>
+      <p class="small muted">${esc(t("runWhat"))}</p></div>` : ""}
+    ${opt("arranged", t("getArranged"), t("getArrangedD"))}</fieldset>`;
+}
+
 function renderSheet() {
   const { product: p, kind, sent } = sheet;
   const box = $("orderSheet");
@@ -390,13 +418,16 @@ function renderSheet() {
     const fill = (k) => esc(t(k).replace("{name}", L(producer.name)).replace("{contact}", sent.contact).replace("{qty}", sent.qty).replace("{product}", p ? L(p.name) : t("notifyAny")));
     const order = kind === "order";
     box.innerHTML = `${sheetHead(fill(order ? "sentTitle" : sent.qty ? "reserveSentTitle" : "notifySentTitle"))}
-      <div class="sent-panel" role="status"><span class="sent-check" aria-hidden="true">✓</span><p>${fill(order ? "sentNext" : "notifySentNext")}</p></div>
+      <div class="sent-panel" role="status"><span class="sent-check" aria-hidden="true">✓</span><p>${fill(order ? "sentNext" : "notifySentNext")}
+        ${order && sent.code ? `<br><span class="small">${esc(t("orderCode"))}: <b class="code">${esc(sent.code)}</b></span>` : ""}</p></div>
+      ${order && producer.whatsapp ? `<a class="btn big green wide-btn" id="sendWa" target="_blank" rel="noopener" href="${esc(waSentLink(p, sent))}">${esc(fillT("sendWa", { name: L(producer.name) }))}</a>
+        <p class="small muted center">${esc(t("sendWaWhy"))}</p>` : ""}
       ${account
         ? `<a class="btn big wide-btn" href="/account">${esc(t("trackOrders"))}</a>`
         : `<div class="ask-account"><b>${esc(t("trackTitle"))}</b><p class="small muted">${esc(t("trackLead"))}</p>
            <a class="btn big wide-btn" href="${signupLink(false)}">${esc(t("createAccount"))}</a></div>`}
       <button type="button" class="ghost wide-btn" data-close>${esc(t(account ? "backToProducts" : "noThanks"))}</button>
-      ${order && producer.whatsapp ? `<p class="center small"><a href="${waLink()}" target="_blank" rel="noopener">${esc(t("sentWhatsapp"))}</a></p>` : ""}`;
+`;
   } else {
     const canOrder = p && p.availability !== "out";
     box.innerHTML = `${sheetHead(esc(kind === "order" ? orderWord() : t("reserve")))}
@@ -411,6 +442,7 @@ function renderSheet() {
                <input id="qty" name="quantity" type="number" inputmode="numeric" min="1" max="999" value="1" required />
                <button type="button" class="ghost" data-step="1" aria-label="+1">+</button></div>`
             : `<select id="qty" name="quantity">${[0, 1, 2, 3, 4, 5, 10].map((n) => `<option value="${n}">${n || esc(t("reserveNone"))}</option>`).join("")}</select>`}` : ""}
+        ${kind === "order" ? deliveryHtml() : ""}
         <label for="contact">${esc(t("contact"))}</label>
         <input id="contact" name="contact" required maxlength="100" value="${esc(sheet.contact)}" />
         ${kind === "order"
@@ -429,6 +461,13 @@ function renderSheet() {
     box.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", syncWa));
     $("qty")?.addEventListener("input", syncWa);
     $("sheetForm").onsubmit = submitSheet;
+    // Changing how to get it redraws the form (to show the city), keeping what was typed.
+    box.querySelectorAll("[name=delivery]").forEach((x) => (x.onchange = () => {
+      const f = $("sheetForm");
+      Object.assign(sheet, { delivery: x.value, contact: f.contact.value, qtyDraft: f.quantity?.value, city: f.city?.value ?? sheet.city });
+      renderSheet();
+      if ($("qty") && sheet.qtyDraft) $("qty").value = sheet.qtyDraft;
+    }));
   }
   wireClose(box);
 }
@@ -441,10 +480,13 @@ async function submitSheet(e) {
   const body = { slug, lang, visitorId: visitorId(), productId: sheet.product?.id ?? "", quantity: f.quantity?.value ?? 0, contact: f.contact.value };
   btn.disabled = true;
   try {
-    if (order) await api("/api/inquiries", { body: { ...body, src, type: "reorder", customerName: f.customerName.value, message: f.message.value } });
-    else await api("/api/subscriptions", { body: { ...body, consent: f.consent.checked } });
+    let made = {};
+    if (order) {
+      const delivery = f.querySelector("[name=delivery]:checked")?.value ?? "arranged";
+      made = await api("/api/inquiries", { body: { ...body, src, type: "reorder", customerName: f.customerName.value, message: f.message.value, delivery, city: f.city?.value } });
+    } else await api("/api/subscriptions", { body: { ...body, consent: f.consent.checked } });
     sheet.contact = f.contact.value;
-    sheet.sent = { contact: f.contact.value, qty: Number(body.quantity) };
+    sheet.sent = { contact: f.contact.value, qty: Number(body.quantity), code: made.code, delivery: made.delivery, city: made.city, name: f.customerName?.value.trim() };
     if (order) {
       localStorage.setItem(orderedKey(), "1");
       document.querySelectorAll("[data-order]:not(.ghost), .action-bar a[href='#products']").forEach((b) => (b.textContent = orderWord()));
@@ -624,6 +666,7 @@ document.getElementById("xlangBtn").onclick = openLangSheet;
     return;
   }
   account = (await api("/api/users/me").catch(() => ({}))).user ?? null;
+  run = await api("/api/run").catch(() => null);
   // Coming back from the AR view or from signing in counts as the same visit.
   if (!["ar", "account"].includes(new URLSearchParams(location.search).get("from"))) {
     visit = await api("/api/scan", { body: { slug, src, visitorId: visitorId() } }).catch(() => null);

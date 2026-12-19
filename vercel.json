@@ -5,6 +5,7 @@
     { "source": "/p/:slug", "destination": "/p.html" },
     { "source": "/card/:slug", "destination": "/card.html" },
     { "source": "/poster/:slug", "destination": "/poster.html" },
+    { "source": "/stock/:key", "destination": "/stock.html" },
     { "source": "/ar/:slug", "destination": "/ar.html" }
   ]
 }

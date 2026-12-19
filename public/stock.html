@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#7b3f1d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>My stock · مخزوني</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌴</text></svg>" />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    body { font-size: 112%; }
+    .st-item { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: .9rem; margin: .8rem 0; }
+    .st-head { display: flex; gap: .8rem; align-items: center; margin-bottom: .7rem; }
+    .st-head img { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; background: var(--sand-2); flex: none; }
+    .st-head b { font-size: 1.1rem; }
+    .st-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; }
+    .st-btns button { padding: .95rem .3rem; font-size: 1rem; font-weight: 700; border-radius: 12px; background: #fff; border: 2px solid var(--line); color: var(--ink); }
+    .st-btns button[aria-pressed="true"][data-v="in_stock"] { background: var(--palm); border-color: var(--palm); color: #fff; }
+    .st-btns button[aria-pressed="true"][data-v="low"] { background: #b7791f; border-color: #b7791f; color: #fff; }
+    .st-btns button[aria-pressed="true"][data-v="out"] { background: var(--bad); border-color: var(--bad); color: #fff; }
+    .st-saved { min-height: 1.3em; margin: .4rem 0 0; font-size: .9rem; color: var(--palm); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand" id="title">The Living Card</span>
+    <button class="ghost small" id="langBtn"></button>
+  </header>
+  <main class="wrap" id="app"><p class="muted">…</p></main>
+
+  <script type="module">
+    const T = {
+      ar: { lang: "English", lead: "اضغط على حالة كل منتج. يتغيّر في صفحتك فوراً.", in_stock: "متوفر", low: "قليل", out: "نفد", saved: "✓ تم الحفظ", none: "لا توجد منتجات بعد.", see: "شاهد صفحتي", home: "نصيحة: احفظ هذه الصفحة في الشاشة الرئيسية لهاتفك. لا تشاركها مع أحد." },
+      en: { lang: "العربية", lead: "Tap how much you have of each product. Your page changes straight away.", in_stock: "In stock", low: "Low", out: "Finished", saved: "✓ Saved", none: "No products yet.", see: "See my page", home: "Tip: save this page to your phone's home screen. Don't share it with anyone." },
+    };
+    // Arabic first: most producers who use this prefer it.
+    let lang = localStorage.getItem("lc_lang") === "en" ? "en" : "ar";
+    const key = location.pathname.split("/").filter(Boolean).pop();
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    let data = null;
+    const L = (o) => (lang === "ar" ? o?.ar || o?.en : o?.en || o?.ar) || "";
+
+    function render() {
+      const t = T[lang];
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+      $("langBtn").textContent = t.lang;
+      if (!data) return;
+      $("title").textContent = L(data.name);
+      $("app").innerHTML = `<p class="muted">${t.lead}</p>
+        ${data.products.length ? data.products.map((p) => `<div class="st-item" data-id="${p.id}">
+          <div class="st-head">${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}<div><b>${esc(L(p.name))}</b>${p.price > 0 ? `<div class="small muted">${p.price} ${esc(p.currency)}${p.size ? ` / ${esc(p.size)}` : ""}</div>` : ""}</div></div>
+          <div class="st-btns" role="group" aria-label="${esc(L(p.name))}">${["in_stock", "low", "out"].map((v) =>
+            `<button type="button" data-v="${v}" aria-pressed="${p.availability === v}">${t[v]}</button>`).join("")}</div>
+          <p class="st-saved" role="status"></p></div>`).join("") : `<div class="card muted">${t.none}</div>`}
+        <p class="small muted">${t.home}</p>
+        <p><a class="btn ghost" href="/p/${esc(data.slug)}?src=link" target="_blank">${t.see} ↗</a></p>`;
+      document.querySelectorAll(".st-item").forEach((box) => box.querySelectorAll("button").forEach((b) => (b.onclick = () => save(box, b.dataset.v))));
+    }
+
+    async function save(box, availability) {
+      const p = data.products.find((x) => x.id === box.dataset.id);
+      const before = p.availability;
+      p.availability = availability;
+      box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === availability)));
+      const note = box.querySelector(".st-saved");
+      note.textContent = "…";
+      const res = await fetch(`/api/stock/${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: p.id, availability }) }).catch(() => null);
+      if (res?.ok) return (note.textContent = T[lang].saved);
+      p.availability = before;
+      box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === before)));
+      note.style.color = "var(--bad)";
+      note.textContent = (await res?.json().catch(() => null))?.error || "Not saved. Check your connection and try again.";
+    }
+
+    $("langBtn").onclick = () => { lang = lang === "ar" ? "en" : "ar"; localStorage.setItem("lc_lang", lang); render(); };
+    const res = await fetch(`/api/stock/${encodeURIComponent(key)}`);
+    if (!res.ok) {
+      render();
+      $("app").innerHTML = `<div class="card">${esc((await res.json().catch(() => ({}))).error || "Not found")}</div>`;
+    } else {
+      data = await res.json();
+      render();
+    }
+  </script>
+</body>
+</html>

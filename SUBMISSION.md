@@ -110,4 +110,4 @@ The pilot should answer two questions: how many card holders come back, and what
 
 ## What's next
 
-Pilot with five real producers at the next Al Dhafra event, recruit and train the first Community Connectors, and add shared weekly delivery runs from Liwa and Madinat Zayed to Abu Dhabi.
+Pilot with five real producers at the next Al Dhafra event, recruit and train the first Community Connectors, and drive the first Dhafra Runs from Liwa and Madinat Zayed to pickup points in Abu Dhabi and Dubai.

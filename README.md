@@ -31,6 +31,9 @@ Milestone 3 was submitted on 15 December. Since then (commits from 17 December):
 - **📈 Impact report** for organisers.
 - **🔎 Find a producer:** search by name or product, and filter by category (dates, honey, Sadu & crafts, food) and area, on the home page.
 - **💬 Order on WhatsApp in one tap:** each product has a WhatsApp button with the order already written (product, quantity, price) in the visitor's language, next to the order form.
+- **🚚 Dhafra Run delivery:** when ordering, the buyer chooses *collect from the farm*, *pickup in Abu Dhabi, Dubai or Al Ain on the next Dhafra Run* (a weekly day when orders from Al Dhafra travel together, driven by a Connector), or *delivery arranged with the producer*. The dashboard has a **Dhafra Run** list grouped by day and city.
+- **💬 The order reaches the producer on WhatsApp:** after ordering, the main button sends the whole order (code, product, quantity, total and how to get it) to the producer's WhatsApp, in the visitor's language. No bot or WhatsApp business account needed.
+- **📱 Stock remote:** a private link and QR for each producer. On their phone, they tap **In stock / Low / Finished** for each product, with no sign-in and no dashboard. A new link stops the old one.
 - **📣 Share kit for producers:** share the page on WhatsApp, copy the link, print an **A4 stall poster** with a big QR code (`/poster/:slug`), or download a **picture for WhatsApp Status or Instagram** with the QR and products. Poster and Status scans are counted separately.
 - **Moderation:** staff can delete spam or test orders. The home page shows sample producers and producers who joined as two groups.
 - **Tests:** from 78 to 81 automated tests. **Docs:** this README, [JUDGES.md](JUDGES.md) and [TESTING.md](TESTING.md).
@@ -96,7 +99,7 @@ Everything in "Working today" runs on the live site.
 | **Visitors** | QR page with no app; AR video on the card with captions and live "Ready now"; AI assistant in Arabic, English or any language; voice questions; order and next-harvest reservation; "Order again" for returning customers; gift a card; Sadu collection; account with orders and saved cards; read aloud, larger text, high contrast, sign-language video option | Real maker videos for every producer; testing on more Android phones and in festival lighting |
 | **Producers** | Sign-up with a farm or shop name; Speak & Snap in Arabic/English; product editing; private price guide; AR card built in the browser; printable PNG/PDF card; orders, reservations and questions with one-tap WhatsApp replies; simple mode | A WhatsApp number producers can message directly |
 | **Connectors & staff** | Staff dashboard for all producers; AI helpers (harvest messenger, story helper, copilot, price check) with an activity log; moderation (hide/show producers, delete spam orders); impact report | Individual Connector accounts; recruiting and paying the first Connectors |
-| **Delivery & payment** | Settled directly between visitor and producer (WhatsApp, cash or payment link); the app never holds money | Shared weekly delivery runs from Liwa and Madinat Zayed to Abu Dhabi |
+| **Delivery & payment** | The buyer chooses farm pickup, **city pickup on the next Dhafra Run**, or delivery arranged with the producer; run orders are listed by day and city for the Connector who drives. Payment is settled directly between visitor and producer; the app never holds money | First real runs with a pickup-point partner in Abu Dhabi and Dubai |
 
 ## 5. Proof so far
 
@@ -128,14 +131,27 @@ Everything in "Working today" runs on the live site.
 
 **Our difference:** the link **travels with the product** as a keepsake card; the maker **comes to life on it** in AR; producers sell **by voice**; visitors get answers **in any language**; and AI helpers do the preparation while **a person approves every step**, which creates paid work for young Connectors instead of replacing it.
 
-## 7. Sustainability (our proposal, not yet tested with customers)
+## 7. Sustainability: who pays for what (our proposal, not yet tested with customers)
 
-- **Free for producers to start:** a page, a QR card and the assistant, so cost is never the barrier.
-- **Festivals and community organisations sponsor** the printed cards and the Connectors' paid work, as part of supporting local producers and youth employment.
-- **Optional paid extras later:** professional video, packaging QR labels, and branded card sets for hotels and corporate gifts.
-- **No commission on sales,** since orders are settled directly between visitor and producer.
+Producers never pay to join and we take **no commission on their sales**. The costs that do exist are paid by the people who gain from them: festival sponsors pay for what brings visitors back, and buyers pay for the trip their parcel makes.
 
-The pilot should answer two questions: how many card holders come back, and what a producer or sponsor would pay for that.
+**All figures below are our estimates for a pilot, not quotes.** We will replace them with real prices from printers, a pickup-point partner and the first Dhafra Runs.
+
+| Cost | Estimate | Who pays |
+|---|---|---|
+| Printed Living Cards | 0.25–0.50 AED a card at 1,000+; about 500 cards a producer per festival | Festival or community sponsor |
+| Stall poster (A4, colour) | 2–5 AED | Sponsor, or the producer prints it |
+| Onboarding a producer (page, photos, video, card), by a Connector | 100 AED paid to the Connector | Sponsor |
+| Hosting and AI | Free tiers today; about 75–150 AED a month for 50+ producers. One AI answer costs a fraction of a fils | Sponsor or a small monthly fee later |
+| **One Dhafra Run** (Liwa → Abu Dhabi → Dubai and back, about 800 km) | Fuel about 200 AED + 250 AED for the Connector who drives = **about 450 AED** | Buyers, through a **20 AED fee per parcel** |
+
+**What that means:**
+- **A run breaks even at about 23 parcels.** It is only scheduled when enough orders are grouped. The dashboard's *Dhafra Run* list shows that number before anyone drives, and reservations show demand even earlier.
+- **A sponsor package for 100 producers at one festival:** about 50,000 cards (12,500–25,000 AED), plus onboarding (10,000 AED), plus posters (about 500 AED), so **roughly 23,000–36,000 AED.** It pays for itself as a way to measure visitors coming back, through the Impact report.
+- **Paid work for young people:** about 100 AED per producer onboarded and 250 AED per run driven, paid by the sponsor and by parcel fees, not by the producers.
+- **Optional extras later:** professional video, packaging QR labels, card sets for hotels and corporate gifts.
+
+The pilot should answer three questions: how many card holders come back, how many parcels a run really carries, and what a sponsor would pay for that.
 
 ## 8. The data the region gains
 
@@ -148,7 +164,7 @@ With consent and in aggregate only (the **Impact** report):
 
 1. **Pilot** with five real producers at the next Al Dhafra event; recruit and train the first Community Connectors.
 2. **Real maker videos** and stories for every pilot producer, recorded by Connectors (the story helper drafts, the producer approves).
-3. **Shared weekly delivery runs** from Liwa and Madinat Zayed to Abu Dhabi.
+3. **The first real Dhafra Runs** from Liwa and Madinat Zayed, with pickup points in Abu Dhabi and Dubai.
 4. The same card for **crafts, honey and food** across the region's festivals and markets.
 
 ## 10. Timeline

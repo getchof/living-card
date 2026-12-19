@@ -251,3 +251,46 @@ test("Helpers: each producer sees only their own tasks and log; only staff see t
   const impact = (await ok("GET", "/api/impact", { cookie: staff })).data;
   assert.ok(impact.scans >= 1 && typeof impact.returnRate === "number");
 });
+
+test("orders choose a delivery: city pickup gets the next Dhafra Run date, and a short code", async () => {
+  const send = (body) => call("POST", "/api/inquiries", { body: { slug: VICTIM, contact: "run@example.com", productId, quantity: 1, ...body } });
+  assert.equal((await send({ delivery: "pickup", city: "paris" })).status, 400);
+  const r = (await send({ delivery: "pickup", city: "dubai" })).data;
+  assert.match(r.code, /^[A-Z2-9]{6}$/);
+  assert.equal(r.city, "dubai");
+  assert.match(r.runDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(new Date(`${r.runDate}T12:00:00Z`).getUTCDay(), 5, "runs are on Fridays");
+  assert.ok(Date.parse(r.runDate) - Date.now() > 24 * 3600 * 1000, "at least a day to pack");
+  assert.equal((await send({ delivery: "farm" })).data.delivery, "farm");
+  assert.equal((await send({})).data.delivery, "arranged");
+  const row = (await ok("GET", "/api/inquiries", { cookie: staff })).data.find((i) => i.code === r.code);
+  assert.equal(row.runDate, r.runDate);
+});
+
+test("stock remote: a private link changes stock without a login, and never leaks", async () => {
+  // Only the owner (or staff) can get the link.
+  assert.equal((await call("GET", `/api/admin/stock-link/${VICTIM}`, { cookie: producer })).status, 403);
+  assert.equal((await call("GET", `/api/admin/stock-link/${VICTIM}`)).status, 401);
+  const url = (await ok("GET", `/api/admin/stock-link/${VICTIM}`, { cookie: staff })).data.url;
+  const key = url.split("/stock/")[1];
+  assert.ok(key.length >= 20);
+  assert.equal((await ok("GET", `/api/admin/stock-link/${VICTIM}`, { cookie: staff })).data.url, url, "stable until rotated");
+  // Never in public producer data.
+  for (const u of ["/api/producers", `/api/producers/${VICTIM}`]) assert.ok(!JSON.stringify((await ok("GET", u)).data).includes(key), u);
+
+  const list = (await ok("GET", `/api/stock/${key}`)).data;
+  assert.ok(list.products.length > 0);
+  const pid = list.products[0].id;
+  await ok("POST", `/api/stock/${key}`, { body: { productId: pid, availability: "out" } });
+  assert.equal((await ok("GET", `/api/producers/${VICTIM}`)).data.products.find((p) => p.id === pid).availability, "out");
+  assert.equal((await call("POST", `/api/stock/${key}`, { body: { productId: pid, availability: "gone" } })).status, 400);
+  // Another producer's product can't be changed with this key.
+  const theirs = (await ok("POST", `/api/producers/${own}/products`, { cookie: producer, body: { name: "Not yours" } })).data;
+  assert.equal((await call("POST", `/api/stock/${key}`, { body: { productId: theirs.id, availability: "out" } })).status, 404);
+  // Rotating kills the old link.
+  const fresh = (await ok("POST", `/api/admin/stock-link/${VICTIM}/rotate`, { cookie: staff })).data.url;
+  assert.notEqual(fresh, url);
+  assert.equal((await call("GET", `/api/stock/${key}`)).status, 404);
+  assert.equal((await call("GET", "/api/stock/short")).status, 404);
+  await ok("POST", `/api/stock/${fresh.split("/stock/")[1]}`, { body: { productId: pid, availability: "in_stock" } });
+});

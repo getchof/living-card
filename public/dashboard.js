@@ -287,6 +287,29 @@ const folded = (key, rows, html) => (rows.length ? `<details class="fold"><summa
 const emptyCard = (key) => `<div class="card muted">${t(key)}</div>`;
 
 const NEXT_STATUS = { new: ["contacted", "markContacted"], contacted: ["closed", "markClosed"], closed: ["new", "reopen"] };
+const CITY = { "abu-dhabi": { en: "Abu Dhabi", ar: "أبوظبي" }, dubai: { en: "Dubai", ar: "دبي" }, "al-ain": { en: "Al Ain", ar: "العين" } };
+const runDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" });
+const deliveryLine = (r) =>
+  r.delivery === "pickup" ? t("dvPickup", { city: esc(L(CITY[r.city]) || r.city), date: runDate(r.runDate) })
+  : r.delivery === "farm" ? t("dvFarm") : r.delivery === "arranged" ? t("dvArranged") : "";
+
+// Dhafra Run: open city-pickup orders grouped by run day, then by city.
+function runView(orders) {
+  const rows = orders.filter((r) => r.delivery === "pickup" && r.status !== "closed" && r.runDate);
+  if (!rows.length) return `<p class="muted">${t("runLead")}</p>${emptyCard("runNone")}`;
+  const days = [...new Set(rows.map((r) => r.runDate))].sort();
+  return `<p class="muted">${t("runLead")}</p>` + days.map((d) => {
+    const mine = rows.filter((r) => r.runDate === d);
+    const cities = Object.keys(CITY).filter((c) => mine.some((r) => r.city === c));
+    return `<div class="card run"><div class="row"><h2 class="grow">${t("runFor", { date: runDate(d) })}</h2>
+        <span class="muted small">${t("runCount", { orders: mine.length, units: mine.reduce((n, r) => n + (r.quantity || 0), 0), producers: new Set(mine.map((r) => r.producerId)).size })}</span></div>
+      ${cities.map((c) => `<h3>${esc(L(CITY[c]))} <span class="muted small">(${mine.filter((r) => r.city === c).length})</span></h3>
+        ${mine.filter((r) => r.city === c).map((r) => `<div class="mini-row"><div class="grow"><b>${esc(productName(r, "generalQ"))} × ${r.quantity}</b>
+          <div class="small muted">${esc(nameOf(r.producerId))} · ${esc(r.customerName)} <bdi>${esc(r.contact)}</bdi>${r.code ? ` · ${t("codeLabel", { code: esc(r.code) })}` : ""}</div></div>
+          <span class="pill ${r.status}">${t(`st_${r.status}`)}</span></div>`).join("")}`).join("")}</div>`;
+  }).join("");
+}
+
 function orderCard(r) {
   const link = r.status !== "closed" && contactLink(r.contact, nameOf(r.producerId), replyText(r));
   const [to, label] = NEXT_STATUS[r.status];
@@ -294,6 +317,7 @@ function orderCard(r) {
     <div class="row"><strong class="grow">${esc(productName(r, "generalQ"))}${r.productId ? ` × ${r.quantity}` : ""}</strong><span class="pill ${r.status}">${t(`st_${r.status}`)}</span></div>
     ${ofWhom(r)}
     <div>${esc(r.customerName)} <bdi>${esc(r.contact)}</bdi></div>
+    ${r.delivery || r.code ? `<div class="small"><b>${deliveryLine(r)}</b>${r.code ? ` <span class="muted">· ${t("codeLabel", { code: esc(r.code) })}</span>` : ""}</div>` : ""}
     ${r.message ? `<p class="quote" dir="auto">${esc(r.message)}</p>` : ""}
     <div class="small muted">${when(r.createdAt)} · ${t(SOURCES[r.src] ?? "srcLink")}</div>
     <div class="row acts">
@@ -350,11 +374,13 @@ function questionCard(q) {
 async function ordersTab() {
   const el = $("tab-orders");
   const o = await loadOrders();
-  const views = [["orders", "tabOrders"], ["reservations", "reservations"], ["questions", "questions"]];
+  const views = [["orders", "tabOrders"], ["run", "runTab"], ["reservations", "reservations"], ["questions", "questions"]];
   let body;
   if (orderView === "orders") {
     const open = o.orders.filter((r) => r.status !== "closed");
     body = (open.map(orderCard).join("") || emptyCard("noOrders")) + folded("completedN", o.orders.filter((r) => r.status === "closed"), orderCard);
+  } else if (orderView === "run") {
+    body = runView(o.orders);
   } else if (orderView === "reservations") {
     const waiting = o.reservations.filter((s) => s.status === "waiting");
     body = producers.map((p) => {
@@ -659,11 +685,25 @@ async function productsTab() {
           <form data-edit="${x.id}">${productFields(pg.categories, x)}
             <div class="row acts"><button>${t("save")}</button><button type="button" class="ghost danger" data-del="${x.id}">${t("del")}</button></div></form></details>
       </article>`).join("")}
+    ${p.products.length ? `<div class="card stock-remote" id="stockRemote"><h2>${t("srTitle")}</h2><p class="small muted">${t("srLead")}</p>
+      <div id="srBody"><button class="ghost" id="srGet">${t("srGet")}</button></div></div>` : ""}
     ${p.products.length ? `<details class="card adv"><summary><b>${t("priceGuide")}</b></summary>
       <p class="small muted">${t("pgLead", { n: pg.minPeers })}</p>
       ${p.products.map((x) => `<div class="pg-row"><strong>${esc(L(x.name))}</strong>${priceLine(pg.guide[x.id])}</div>`).join("")}</details>` : ""}`;
 
   $("addBtn").onclick = () => { adding = "speak"; go("products"); };
+  // Stock remote: a private link (and its QR) to change stock with one tap.
+  const showLink = (url) => {
+    $("srBody").innerHTML = `<div class="row" style="align-items:flex-start">
+        <img class="sr-qr" src="/api/admin/stock-link/${p.id}/qr.svg?t=${Date.now()}" alt="QR">
+        <div class="grow"><p class="small sr-url"><a href="${esc(url)}" target="_blank">${esc(url)}</a></p>
+          <div class="row"><a class="btn" href="${esc(url)}" target="_blank">${t("srOpen")} ↗</a><button class="ghost" id="srCopy">${t("srCopy")}</button><button class="ghost small" id="srNew">${t("srNew")}</button></div>
+          <p class="small muted">${t("srKeep")}</p></div></div>`;
+    $("srCopy").onclick = () => attempt(async () => { await navigator.clipboard.writeText(url); toast(t("skCopied")); });
+    $("srNew").onclick = () => confirm(t("srNewConfirm")) && attempt(async () => showLink((await api(`/api/admin/stock-link/${p.id}/rotate`, { body: {} })).url));
+  };
+  const srGet = $("srGet");
+  if (srGet) srGet.onclick = () => attempt(async () => showLink((await api(`/api/admin/stock-link/${p.id}`)).url));
   const refresh = async (msg) => { toast(msg); await loadAll(); await productsTab(); };
   el.querySelectorAll("[data-photo]").forEach((i) => (i.onchange = () => i.files[0] && attempt(async () => {
     toast(t("uploading"));

@@ -8,6 +8,8 @@ import { login, logout, isAuthed, rateLimit, usingDevPassword, loginDisabled } f
 import { blobEnabled, blobUploadRoute, isBlobUrl, UPLOAD_KINDS, PRODUCER_KINDS } from "./lib/storage.js";
 import { CATEGORIES, MIN_PEERS, priceGuide, marketRange } from "./lib/pricing.js";
 import { draftListing } from "./lib/listing.js";
+import { CITIES, DELIVERY, nextRun, orderCode } from "./lib/run.js";
+import crypto from "node:crypto";
 import { cleanLanguage, cleanTexts, translateTexts, translationAvailable } from "./lib/translate.js";
 import { helperTasks, draftStory, suggestAnswer, helpersAiAvailable } from "./lib/helpers.js";
 import { currentUser, publicUser, signup as userSignup, login as userLogin, logout as userLogout } from "./lib/users.js";
@@ -103,6 +105,7 @@ function publicMedia(p) {
 app.get("/p/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "p.html")));
 app.get("/card/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "card.html")));
 app.get("/poster/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "poster.html")));
+app.get("/stock/:key", (_req, res) => res.sendFile(path.join(PUBLIC, "stock.html")));
 app.get("/ar/:slug", (_req, res) => res.sendFile(path.join(PUBLIC, "ar.html")));
 
 // ---------- Auth ----------
@@ -135,7 +138,7 @@ app.get("/qr/:slug.svg", h(async (req, res) => {
 // ---------- Producers & products (public read) ----------
 async function publicProducer(p) {
   const connector = await db.find("connectors", (c) => c.id === p.connectorId);
-  const { subtitles, ...rest } = p;
+  const { subtitles, stockKey, ...rest } = p;
   return {
     ...rest,
     media: publicMedia(p),
@@ -528,6 +531,10 @@ app.post("/api/inquiries", rateLimit("inquiry", 10), h(async (req, res) => {
   if (!producer) return res.status(400).json({ error: "Unknown producer" });
   if (!String(b.contact || "").trim()) return res.status(400).json({ error: "Contact (phone or email) is required" });
   const product = b.productId ? await db.find("products", (p) => p.id === b.productId && p.producerId === producer.id) : null;
+  // How it gets to the buyer: from the farm, a city pickup point on the next Dhafra Run, or arranged with the producer.
+  const how = DELIVERY.includes(b.delivery) ? b.delivery : "arranged";
+  if (how === "pickup" && !CITIES[b.city]) return res.status(400).json({ error: "Please choose a pickup city" });
+  const delivery = how === "pickup" ? { delivery: how, city: b.city, runDate: nextRun() } : { delivery: how };
   const user = await currentUser(req);
   if (user) await db.update("users", user.id, { lastContact: String(b.contact).slice(0, 100) });
   const inquiry = await db.insert("inquiries", {
@@ -545,9 +552,55 @@ app.post("/api/inquiries", rateLimit("inquiry", 10), h(async (req, res) => {
     src: SOURCES.has(b.src) ? b.src : "link",
     lang: b.lang === "ar" ? "ar" : "en",
     status: "new",
+    code: orderCode(),
+    ...delivery,
     createdAt: now(),
   });
-  res.status(201).json({ id: inquiry.id, status: inquiry.status });
+  res.status(201).json({ id: inquiry.id, status: inquiry.status, code: inquiry.code, delivery: inquiry.delivery, city: inquiry.city, runDate: inquiry.runDate });
+}));
+
+// ---------- Dhafra Run ----------
+app.get("/api/run", (_req, res) => res.json({ date: nextRun(), cities: CITIES }));
+
+// ---------- Stock remote: a private link that lets a producer change stock with one tap, no login ----------
+const newStockKey = () => crypto.randomBytes(18).toString("base64url");
+async function stockLink(req, res, rotate) {
+  const producer = await requireProducer(req, res);
+  if (!producer) return;
+  let key = producer.stockKey;
+  if (!key || rotate) {
+    key = newStockKey();
+    await db.update("producers", producer.id, { stockKey: key });
+  }
+  res.json({ url: `${baseUrl(req)}/stock/${key}` });
+}
+app.get("/api/admin/stock-link/:slug", requireAccess, h((req, res) => stockLink(req, res, false)));
+// QR of the private link, to print and keep (never cached: it changes when rotated).
+app.get("/api/admin/stock-link/:slug/qr.svg", requireAccess, h(async (req, res) => {
+  const producer = await requireProducer(req, res);
+  if (!producer) return;
+  if (!producer.stockKey) return res.status(404).end();
+  const svg = await QRCode.toString(`${baseUrl(req)}/stock/${producer.stockKey}`, { type: "svg", errorCorrectionLevel: "M", margin: 1 });
+  res.set("Cache-Control", "no-store").type("image/svg+xml").send(svg);
+}));
+app.post("/api/admin/stock-link/:slug/rotate", requireAccess, h((req, res) => stockLink(req, res, true)));
+
+const byStockKey = (key) => (typeof key === "string" && key.length >= 20 ? db.find("producers", (p) => p.stockKey === key) : null);
+app.get("/api/stock/:key", rateLimit("stock", 60), h(async (req, res) => {
+  const producer = await byStockKey(req.params.key);
+  if (!producer) return res.status(404).json({ error: "This link no longer works. Ask for a new one in the dashboard." });
+  const products = (await productsOf(producer.id)).map(({ id, name, availability, image, price, currency, size }) => ({ id, name, availability, image, price, currency, size }));
+  res.json({ name: producer.name, slug: producer.slug, products });
+}));
+app.post("/api/stock/:key", rateLimit("stock", 60), h(async (req, res) => {
+  const producer = await byStockKey(req.params.key);
+  if (!producer) return res.status(404).json({ error: "This link no longer works. Ask for a new one in the dashboard." });
+  const { productId, availability } = req.body || {};
+  if (!AVAIL.has(availability)) return res.status(400).json({ error: "Invalid availability" });
+  const product = await db.find("products", (p) => p.id === productId && p.producerId === producer.id);
+  if (!product) return res.status(404).json({ error: "Product not found" });
+  const row = await db.update("products", product.id, { availability });
+  res.json({ id: row.id, availability: row.availability });
 }));
 
 // A row (inquiry, handover, subscription) that this login may change, or null after replying 403/404.

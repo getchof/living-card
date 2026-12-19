@@ -37,7 +37,7 @@ Everything you need in one place: how to try it, what is live and what is sample
 | Harvest messages, replies | **Prepared by the app, sent by a person** through WhatsApp or email. There is no automatic SMS |
 | Community Connectors | The **role is built** into the dashboard (shared staff login, copilot, pages to finish). **No Connectors have been recruited yet** |
 | Partnership with an Al Dhafra entity | **None.** We don't claim the partnership bonus |
-| Delivery | **Not built.** Orders are settled directly between visitor and producer |
+| Delivery | **Built in the app, not yet run for real.** Buyers choose farm pickup, city pickup on the next Dhafra Run, or delivery arranged with the producer, and staff see run orders grouped by day and city. No run has been driven yet, and pickup points are not yet agreed |
 
 ## 3. How it works
 
