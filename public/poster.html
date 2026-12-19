@@ -53,9 +53,11 @@
     /* Products as a price list */
     .pz-menu { width: 100%; margin-top: 5mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 10mm; }
     .pz-menu h3 { grid-column: 1 / -1; margin: 0 0 2mm; font-size: 3.4mm; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); text-align: center; }
-    .pz-item { display: flex; align-items: baseline; gap: 2mm; padding: 1.8mm 0; border-bottom: .25mm dashed var(--line); font-size: 4mm; line-height: 1.25; }
+    .pz-item { display: flex; align-items: center; gap: 3mm; padding: 2mm 0; border-bottom: .25mm dashed var(--line); font-size: 4mm; line-height: 1.25; }
     .pz-item .pz-n { min-width: 0; }
-    .pz-item .pz-n small { display: block; font-size: 3.4mm; color: #6b5644; }
+    .pz-item .pz-n small { display: block; font-size: 3.4mm; color: #6b5644; text-align: left; }
+    .pz-thumb { flex: none; width: 17mm; height: 17mm; border-radius: 2.5mm; object-fit: cover; background: #ece0cc; box-shadow: 0 0 0 .3mm var(--line); }
+    .pz-thumb.empty { display: grid; place-items: center; color: var(--gold); font-size: 6mm; }
     .pz-item .pz-dots { flex: 1; }
     .pz-item .pz-p { font-weight: 800; white-space: nowrap; color: var(--brown); }
     .pz-menu.pz-one { grid-template-columns: 1fr; max-width: 120mm; justify-self: center; }
@@ -102,8 +104,8 @@
     const p = await api(`/api/producers/${encodeURIComponent(slug)}`);
     const en = p.name.en || p.name.ar, ar = p.name.ar && p.name.ar !== p.name.en ? p.name.ar : "";
     document.title = `${en} · Stall poster`;
-    // In-stock products first; at most six fit the list.
-    const prods = [...p.products].sort((a, b) => (a.availability === "out") - (b.availability === "out")).slice(0, 6);
+    // In-stock products first; with photos, four fit the page.
+    const prods = [...p.products].sort((a, b) => (a.availability === "out") - (b.availability === "out")).slice(0, 4);
     const price = (x) => (x.price > 0 ? `${x.price} AED` : "");
     // Long names get a smaller size so they stay on two lines.
     const nameSize = en.length > 30 ? "8.5mm" : en.length > 22 ? "10mm" : "12mm";
@@ -135,7 +137,7 @@
           <h3>Our products · منتجاتنا</h3>
           ${prods.map((x) => {
             const xAr = x.name.ar && x.name.ar !== x.name.en ? x.name.ar : "";
-            return `<div class="pz-item"><span class="pz-n">${esc(x.name.en || x.name.ar)}${xAr ? `<small dir="rtl">${esc(xAr)}</small>` : ""}</span>
+            return `<div class="pz-item">${x.image ? `<img class="pz-thumb" src="${esc(x.image)}" alt="">` : `<span class="pz-thumb empty" aria-hidden="true">✦</span>`}<span class="pz-n">${esc(x.name.en || x.name.ar)}${xAr ? `<small dir="rtl">${esc(xAr)}</small>` : ""}</span>
               <span class="pz-dots"></span><span class="pz-p">${price(x)}</span></div>`;
           }).join("")}
         </section>` : ""}
