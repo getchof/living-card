@@ -294,3 +294,26 @@ test("stock remote: a private link changes stock without a login, and never leak
   assert.equal((await call("GET", "/api/stock/short")).status, 404);
   await ok("POST", `/api/stock/${fresh.split("/stock/")[1]}`, { body: { productId: pid, availability: "in_stock" } });
 });
+
+test("ask for it: requests are counted for producers, contacts only for staff", async () => {
+  const ask = (body) => call("POST", "/api/requests", { body });
+  assert.equal((await ask({ what: "" })).status, 400);
+  assert.equal((await ask({ what: "camel cheese", contact: "a@b.co" })).status, 400, "contact needs consent");
+  assert.equal((await ask({ what: "Camel cheese" })).status, 201);
+  assert.equal((await ask({ what: "camel cheese call 0501234567", contact: "050 111 2222", consent: true })).status, 201);
+  assert.equal((await ask({ what: "camel cheese" })).status, 201);
+  assert.equal((await ask({ what: "mango" })).status, 201);
+  // Producers see what is wanted, not who asked.
+  const top = (await ok("GET", "/api/requests/top", { cookie: producer })).data;
+  const cheese = top.find((r) => r.what.toLowerCase() === "camel cheese");
+  assert.equal(top[0].what.toLowerCase(), "camel cheese");
+  assert.ok(cheese.count >= 2);
+  assert.ok(!JSON.stringify(top).includes("050"), "no contacts or numbers for producers");
+  assert.equal((await call("GET", "/api/requests/top")).status, 401);
+  assert.equal((await call("GET", "/api/admin/requests", { cookie: producer })).status, 401);
+  const all = (await ok("GET", "/api/admin/requests", { cookie: staff })).data;
+  const withContact = all.rows.find((r) => r.contact);
+  assert.equal(withContact.status, "waiting");
+  assert.doesNotMatch(withContact.what, /0501234567/, "numbers typed into the search are removed");
+  await ok("PATCH", `/api/admin/requests/${withContact.id}`, { cookie: staff, body: { status: "told" } });
+});

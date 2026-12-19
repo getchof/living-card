@@ -480,3 +480,13 @@ body:has(dialog[open]) { overflow: hidden; }
 .card.run h3 { margin: 1rem 0 .2rem; font-size: 1rem; }
 .stock-remote .sr-qr { width: 140px; height: 140px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
 .stock-remote .sr-url { word-break: break-all; }
+
+/* "Ask for it": search found nothing */
+.ask-for { display: block; background: #fff; border: 2px dashed var(--date-2); border-radius: var(--radius); padding: 1rem 1.1rem; color: var(--ink); }
+.ask-for > b { font-size: 1.1rem; display: block; }
+.ask-for p { margin: .3rem 0 .6rem; }
+.ask-for details { margin: .4rem 0; }
+.ask-for summary { color: var(--date); font-weight: 600; }
+.ask-for.done { border-style: solid; border-color: #b9d3bf; background: #e6f0e8; }
+.wanted .want-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.want-chip { background: var(--sand); border: 1px solid var(--line); border-radius: 999px; padding: .35rem .8rem; font-size: .9rem; }

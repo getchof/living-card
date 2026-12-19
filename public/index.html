@@ -131,6 +131,16 @@
     anyArea: "All areas",
     noMatch: "No producer matches. Try another word or category.",
     clear: "Show all",
+        askTitle: "No one sells “{q}” yet",
+        askLead: "Tell the producers of Al Dhafra you want it. It helps them decide what to make or grow next.",
+        askBtn: "Ask for it",
+        askTell: "Tell me when someone sells it (optional)",
+        askContact: "Your phone or email",
+        askConsent: "I agree to be contacted once about this.",
+        askDone: "Thank you! Producers can now see that people want “{q}”.",
+        askDoneTell: "We will tell you at {contact} when someone sells it.",
+        askOther: "Or try another word",
+        askNeedConsent: "Please tick the box to be contacted.",
         foot: "The Living Card · Dhafra Connect",
       },
       ar: {
@@ -162,6 +172,16 @@
     anyArea: "كل المناطق",
     noMatch: "لا يوجد منتِج مطابق. جرّب كلمة أو فئة أخرى.",
     clear: "عرض الكل",
+        askTitle: "لا أحد يبيع «{q}» بعد",
+        askLead: "أخبر منتجي الظفرة أنك تريده. يساعدهم ذلك على اختيار ما يصنعونه أو يزرعونه.",
+        askBtn: "اطلبه",
+        askTell: "أخبرني عندما يبيعه أحد (اختياري)",
+        askContact: "هاتفك أو بريدك",
+        askConsent: "أوافق على أن يتم التواصل معي مرة واحدة بشأن هذا.",
+        askDone: "شكراً! يرى المنتجون الآن أن الناس يريدون «{q}».",
+        askDoneTell: "سنخبرك على {contact} عندما يبيعه أحد.",
+        askOther: "أو جرّب كلمة أخرى",
+        askNeedConsent: "يرجى وضع علامة في المربع للتواصل معك.",
         foot: "البطاقة الحية · ظفرة كونكت",
       },
     };
@@ -213,6 +233,7 @@
       food: [/^(ghee|camel-milk|spices|other)$/, /ghee|milk|spice|saffron|food|bread|سمن|حليب|بهارات|زعفران|خبز/i],
     };
     const find = { q: "", cat: "", area: "" };
+    let askFor = "", askedContact = ""; // the last thing this visitor asked for
     const areaOf = (p) => String(p.location || "Al Dhafra").split(",")[0].trim();
     const textOf = (p) => [p.name?.en, p.name?.ar, p.tagline?.en, p.tagline?.ar, p.location, ...p.products.flatMap((x) => [x.name?.en, x.name?.ar, x.description?.en, x.description?.ar])].join(" ").toLowerCase();
     const inCat = (p, cat) => p.products.some((x) => CATS[cat][0].test(x.category || "") || CATS[cat][1].test(`${x.name?.en} ${x.name?.ar}`)) || (!p.products.length && CATS[cat][1].test(textOf(p)));
@@ -250,7 +271,37 @@
       const shown = list.filter(matches).sort((a, b) => searchScore(b) - searchScore(a));
       const none = document.getElementById("noMatch");
       none.hidden = Boolean(shown.length);
-      none.innerHTML = `${T[lang].noMatch} <button type="button" class="link" id="clearFind">${T[lang].clear}</button>`;
+      const fill = (k, v) => T[lang][k].replace(/\{(\w+)\}/g, (m, x) => v[x] ?? m);
+      // Searched for something nobody sells: let the visitor ask for it.
+      const wish = find.q.trim();
+      if (!shown.length && wish.length >= 2 && !find.cat && !find.area) {
+        none.innerHTML = askFor === wish
+          ? `<div class="ask-for done" role="status"><b>${esc(fill("askDone", { q: wish }))}</b>${askedContact ? `<p class="small">${esc(fill("askDoneTell", { contact: askedContact }))}</p>` : ""}
+             <p class="small"><button type="button" class="link" id="clearFind">${T[lang].clear}</button></p></div>`
+          : `<form class="ask-for" id="askForm"><b>${esc(fill("askTitle", { q: wish }))}</b><p class="small muted">${T[lang].askLead}</p>
+             <details><summary class="small">${T[lang].askTell}</summary>
+               <label class="small">${T[lang].askContact}<input name="contact" maxlength="100" autocomplete="tel" /></label>
+               <label class="row check small"><input type="checkbox" name="consent" /> <span>${T[lang].askConsent}</span></label></details>
+             <p class="form-err" role="alert"></p>
+             <div class="row"><button class="big">${T[lang].askBtn}</button><button type="button" class="link" id="clearFind">${T[lang].clear}</button></div></form>`;
+      } else none.innerHTML = `${T[lang].noMatch} <button type="button" class="link" id="clearFind">${T[lang].clear}</button>`;
+      const askForm = document.getElementById("askForm");
+      if (askForm) askForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const contact = askForm.contact.value.trim();
+        const err = askForm.querySelector(".form-err");
+        if (contact && !askForm.consent.checked) return (err.textContent = T[lang].askNeedConsent);
+        askForm.querySelector("button.big").disabled = true;
+        try {
+          await api("/api/requests", { body: { what: wish, contact, consent: askForm.consent.checked, lang } });
+          askFor = wish;
+          askedContact = contact;
+          renderProducers();
+        } catch (ex) {
+          err.textContent = ex.message;
+          askForm.querySelector("button.big").disabled = false;
+        }
+      };
       document.getElementById("clearFind").onclick = () => { Object.assign(find, { q: "", cat: "", area: "" }); document.getElementById("q").value = ""; renderFinder(); renderProducers(); };
       const samples = shown.filter((p) => p.isSample);
       const real = shown.filter((p) => !p.isSample);

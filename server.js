@@ -559,6 +559,62 @@ app.post("/api/inquiries", rateLimit("inquiry", 10), h(async (req, res) => {
   res.status(201).json({ id: inquiry.id, status: inquiry.status, code: inquiry.code, delivery: inquiry.delivery, city: inquiry.city, runDate: inquiry.runDate });
 }));
 
+// ---------- "Ask for it": what visitors search for and nobody sells yet ----------
+// The search words are kept (without any phone number or email typed into them);
+// a contact only if the visitor asks to be told, with consent.
+const cleanWish = (s) =>
+  String(s ?? "")
+    .replace(/\S+@\S+\.\S+/g, "")
+    .replace(/\+?\d[\d\s()-]{6,}\d/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+const wishKey = (s) => cleanWish(s).toLowerCase();
+
+app.post("/api/requests", rateLimit("request", 10), h(async (req, res) => {
+  const b = req.body || {};
+  const what = cleanWish(b.what);
+  if (what.length < 2) return res.status(400).json({ error: "Please write what you are looking for" });
+  const contact = String(b.contact || "").trim().slice(0, 100);
+  if (contact && !b.consent) return res.status(400).json({ error: "Please agree to be contacted" });
+  const row = await db.insert("requests", {
+    id: newId("req"),
+    what,
+    key: wishKey(what),
+    area: CITIES_AREA.has(b.area) ? b.area : "",
+    lang: b.lang === "ar" ? "ar" : "en",
+    contact,
+    status: contact ? "waiting" : "noted",
+    createdAt: now(),
+  });
+  res.status(201).json({ id: row.id });
+}));
+const CITIES_AREA = new Set(["Liwa", "Madinat Zayed", "Ghayathi", "Ruwais", "Al Mirfa", "Al Dhafra"]);
+
+// What is wanted most, counted by people. Producers see the words and counts, never contacts.
+function topRequests(rows, limit = 8) {
+  const byKey = new Map();
+  for (const r of rows) {
+    const g = byKey.get(r.key) ?? { what: r.what, count: 0, waiting: 0, last: r.createdAt };
+    g.count++;
+    if (r.status === "waiting") g.waiting++;
+    if (r.createdAt > g.last) g.last = r.createdAt;
+    byKey.set(r.key, g);
+  }
+  return [...byKey.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last)).slice(0, limit);
+}
+app.get("/api/requests/top", requireAccess, h(async (_req, res) => res.json(topRequests(await db.all("requests")))));
+// Staff: every request, with contacts, to tell people when someone starts selling it.
+app.get("/api/admin/requests", requireStaff, h(async (_req, res) => res.json({ top: topRequests(await db.all("requests"), 20), rows: [...(await db.all("requests"))].reverse() })));
+app.patch("/api/admin/requests/:id", requireStaff, h(async (req, res) => {
+  if (!["waiting", "told", "noted"].includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
+  const row = await db.update("requests", req.params.id, { status: req.body.status });
+  row ? res.json(row) : res.status(404).json({ error: "Not found" });
+}));
+app.delete("/api/admin/requests/:id", requireStaff, h(async (req, res) => {
+  (await db.remove("requests", req.params.id)) ? res.status(204).end() : res.status(404).json({ error: "Not found" });
+}));
+
 // ---------- Dhafra Run ----------
 app.get("/api/run", (_req, res) => res.json({ date: nextRun(), cities: CITIES }));
 

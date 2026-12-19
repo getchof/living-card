@@ -183,6 +183,16 @@ function wireShareKit(el, p) {
   });
 }
 
+// What visitors searched for and nobody sells yet (words and counts only).
+async function wantedCard() {
+  const box = $("wanted");
+  if (!box) return;
+  const top = await api("/api/requests/top").catch(() => []);
+  if (!top.length) return;
+  box.innerHTML = `<div class="card wanted"><h2>${t("wantTitle")}</h2><p class="small muted">${t("wantLead")}</p>
+    <div class="want-chips">${top.map((r) => `<span class="want-chip"><b><bdi>${esc(r.what)}</bdi></b> · ${r.count === 1 ? t("wantOne") : t("wantN", { n: r.count })}</span>`).join("")}</div></div>`;
+}
+
 async function homeTab() {
   const el = $("tab-home");
   const p = me();
@@ -198,6 +208,7 @@ async function homeTab() {
       ${hasCard(p) ? `<a class="btn ghost small" href="/card/${p.slug}" target="_blank">${t("printCard")} ↗</a>` : ""}</div>
     ${checklist(p)}
     ${shareKit(p)}
+    <div id="wanted"></div>
     <h2>${t("todoTitle")}</h2>
     <div class="todo">${todo.map(([view, label]) => `
       <button type="button" class="${o.open[view] && view !== "reservations" ? "attn" : ""}" data-view="${view}"><b>${o.open[view]}</b><span>${t(label)}</span></button>`).join("")}</div>
@@ -226,6 +237,7 @@ async function homeTab() {
     go("products");
   }));
   wireShareKit(el, p);
+  wantedCard();
   el.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { orderView = b.dataset.view; go("orders"); }));
   el.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { pick(b.dataset.open); go("home"); }));
   // Staff moderation: hide or show a producer on the public homepage list.
@@ -617,7 +629,33 @@ async function impactTab() {
       <div class="card"><h3>${t("imLanguages")}</h3>${barsOf(d.languages)}</div>
       <div class="card"><h3>${t("imHelpers")}</h3>${barsOf(d.helpers, (k) => `${AGENT[k] ?? ""} ${t(`agent_${k}`)}`)}</div>
     </div>
-    <p class="small muted">${t("imNote")}</p>`;
+    <p class="small muted">${t("imNote")}</p>
+    <div class="card" id="reqCard"></div>`;
+  requestsCard();
+}
+
+// Staff: everything visitors asked for, with a ready message for those who want to be told.
+async function requestsCard() {
+  const box = $("reqCard");
+  if (!box) return;
+  const { top, rows } = await api("/api/admin/requests");
+  const waiting = rows.filter((r) => r.status === "waiting");
+  box.innerHTML = `<h3>${t("reqTitle")}</h3><p class="small muted">${t("reqLead")}</p>
+    ${top.length ? barsOf(Object.fromEntries(top.map((r) => [r.what, r.count]))) : `<p class="muted">${t("reqNone")}</p>`}
+    ${waiting.map((r) => {
+      const link = contactLink(r.contact, "The Living Card", t("reqMsg", { what: r.what, url: `${location.origin}/` }));
+      return `<div class="mini-row"><div class="grow"><b><bdi>${esc(r.what)}</bdi></b> <span class="small muted">· <bdi>${esc(r.contact)}</bdi> ${t("reqWaiting")} · ${when(r.createdAt)}</span></div>
+        ${link ? `<a class="btn small green" target="_blank" rel="noopener" href="${esc(link)}" data-reqtold="${r.id}">${t("reqTell")} ↗</a>` : ""}
+        <button class="ghost small danger" data-reqdel="${r.id}">${t("del")}</button></div>`;
+    }).join("")}`;
+  box.querySelectorAll("[data-reqtold]").forEach((a) => a.addEventListener("click", () => attempt(async () => {
+    await patch(`/api/admin/requests/${a.dataset.reqtold}`, { status: "told" });
+    setTimeout(requestsCard, 500);
+  })));
+  box.querySelectorAll("[data-reqdel]").forEach((b) => (b.onclick = () => attempt(async () => {
+    await api(`/api/admin/requests/${b.dataset.reqdel}`, { method: "DELETE" });
+    await requestsCard();
+  })));
 }
 
 // ---------- Form fields ----------

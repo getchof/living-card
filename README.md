@@ -29,6 +29,7 @@ Milestone 3 was submitted on 15 December. Since then (commits from 17 December):
 - **🎁 Gift a Living Card**, **🧵 Sadu collection**, and a live **"Ready now"** chip on the AR card with one-tap order links.
 - **🤝 AI helpers** (harvest messenger, story helper, Connector's copilot, price check) that prepare while a person approves, with an activity log.
 - **📈 Impact report** for organisers.
+- **🙋 Ask for it:** when a search finds nothing, the visitor can tap **Ask for it** (and, with consent, leave a contact to be told when someone sells it). Producers see *"Visitors are asking for: camel cheese · 2 people"* on their dashboard home, words and counts only. Staff see the full list under Impact, with a ready WhatsApp or email message for anyone who wants to be told. A signal for producers, and for new local businesses.
 - **🔎 Find a producer:** search by name or product, and filter by category (dates, honey, Sadu & crafts, food) and area, on the home page.
 - **💬 Order on WhatsApp in one tap:** each product has a WhatsApp button with the order already written (product, quantity, price) in the visitor's language, next to the order form.
 - **🚚 Dhafra Run delivery:** when ordering, the buyer chooses *collect from the farm*, *pickup in Abu Dhabi, Dubai or Al Ain on the next Dhafra Run* (a weekly day when orders from Al Dhafra travel together, driven by a Connector), or *delivery arranged with the producer*. The dashboard has a **Dhafra Run** list grouped by day and city.
