@@ -99,6 +99,7 @@
   <script type="module">
     import { api, esc, getLang, setLang } from "/common.js";
     import { drawCardFront } from "/cardart.js";
+    import { indexOf, score } from "/search.js";
 
     const T = {
       en: {
@@ -215,8 +216,13 @@
     const areaOf = (p) => String(p.location || "Al Dhafra").split(",")[0].trim();
     const textOf = (p) => [p.name?.en, p.name?.ar, p.tagline?.en, p.tagline?.ar, p.location, ...p.products.flatMap((x) => [x.name?.en, x.name?.ar, x.description?.en, x.description?.ar])].join(" ").toLowerCase();
     const inCat = (p, cat) => p.products.some((x) => CATS[cat][0].test(x.category || "") || CATS[cat][1].test(`${x.name?.en} ${x.name?.ar}`)) || (!p.products.length && CATS[cat][1].test(textOf(p)));
-    const matches = (p) =>
-      (!find.q || find.q.split(/\s+/).every((w) => textOf(p).includes(w))) && (!find.cat || inCat(p, find.cat)) && (!find.area || areaOf(p) === find.area);
+    // Forgiving search (typos, plurals, Arabic and English words for the same thing): see search.js.
+    const indexes = new WeakMap();
+    const searchScore = (p) => {
+      if (!indexes.has(p)) indexes.set(p, indexOf(p));
+      return find.q ? score(find.q, indexes.get(p)) : 1;
+    };
+    const matches = (p) => searchScore(p) > 0 && (!find.cat || inCat(p, find.cat)) && (!find.area || areaOf(p) === find.area);
 
     function renderFinder() {
       const q = document.getElementById("q");
@@ -233,14 +239,15 @@
       area.innerHTML = `<option value="">${T[lang].anyArea}</option>` + areas.map((a) => `<option ${a === find.area ? "selected" : ""}>${esc(a)}</option>`).join("");
       document.querySelectorAll("#cats [data-cat]").forEach((b) => (b.onclick = () => { find.cat = b.dataset.cat; renderFinder(); renderProducers(); }));
     }
-    document.getElementById("q").oninput = (e) => { find.q = e.target.value.trim().toLowerCase(); renderProducers(); };
+    document.getElementById("q").oninput = (e) => { find.q = e.target.value.trim(); renderProducers(); };
     document.getElementById("area").onchange = (e) => { find.area = e.target.value; renderProducers(); };
 
     async function renderProducers() {
       const box = document.getElementById("list");
       const realBox = document.getElementById("realList");
       if (!list.length) return (box.innerHTML = `<p class="muted">${T[lang].none}</p>`);
-      const shown = list.filter(matches);
+      // Best matches first: exact words, then same meaning, then close spellings.
+      const shown = list.filter(matches).sort((a, b) => searchScore(b) - searchScore(a));
       const none = document.getElementById("noMatch");
       none.hidden = Boolean(shown.length);
       none.innerHTML = `${T[lang].noMatch} <button type="button" class="link" id="clearFind">${T[lang].clear}</button>`;
