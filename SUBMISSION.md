@@ -6,7 +6,7 @@ A woven-pattern card that brings the maker to life, and helps Al Dhafra producer
 
 | | |
 |---|---|
-| **Demo video (2 min)** | https://youtu.be/2C1i080kH6A |
+| **Demo video (2 min)** | https://youtu.be/Llv9SbozbbY |
 | **Live demo** | https://living-card-sable.vercel.app |
 | **Try it as a visitor** | https://living-card-sable.vercel.app/p/sample-date-farm |
 | **Sign up as a visitor** | https://living-card-sable.vercel.app/account?mode=signup (or demo account `judge` / `dhafra2026`) |

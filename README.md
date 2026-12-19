@@ -10,7 +10,7 @@ A QR + AR + AI community commerce platform for Al Dhafra producers.
 
 | | |
 |---|---|
-| **Demo video (2 min)** | https://youtu.be/2C1i080kH6A |
+| **Demo video (2 min)** | https://youtu.be/Llv9SbozbbY (earlier version from Milestone 3: https://youtu.be/2C1i080kH6A) |
 | **Live demo** | https://living-card-sable.vercel.app |
 | **Try it as a visitor** | https://living-card-sable.vercel.app/p/sample-date-farm (a Sadu weaver: `/p/sample-sadu-weaver`) |
 | **Sign up as a producer** | https://living-card-sable.vercel.app/account?mode=signup&role=producer |

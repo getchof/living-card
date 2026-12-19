@@ -5,7 +5,7 @@ Everything you need in one place: how to try it, what is live and what is sample
 | | |
 |---|---|
 | **Live app** | https://living-card-sable.vercel.app |
-| **Demo video (2 min)** | https://youtu.be/2C1i080kH6A |
+| **Demo video (2 min)** | https://youtu.be/Llv9SbozbbY |
 | **Visitor page** | https://living-card-sable.vercel.app/p/sample-date-farm |
 | **AR (open on a phone, point at the card front)** | https://living-card-sable.vercel.app/ar/sample-sadu-weaver · printable card: https://living-card-sable.vercel.app/card/sample-sadu-weaver |
 | **Staff dashboard** | https://living-card-sable.vercel.app/login (password in our submission form) |
