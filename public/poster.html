@@ -8,28 +8,66 @@
   <link rel="stylesheet" href="/styles.css" />
   <style>
     @page { size: A4 portrait; margin: 0; }
-    body { background: #ddd; }
-    .sheet-a4 { width: 210mm; height: 297mm; margin: 1rem auto; background: #fffaf2; color: #2b1a10; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 6px 30px rgba(0,0,0,.2); }
-    .pa-strip { width: 100%; height: 26mm; display: block; }
-    .pa-body { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8mm 14mm 6mm; gap: 4mm; }
-    .pa-scan { font-size: 11mm; font-weight: 800; line-height: 1.1; color: #7b3f1d; margin: 0; }
-    .pa-scan-ar { font-size: 10mm; font-weight: 800; color: #7b3f1d; margin: 0; direction: rtl; }
-    .pa-qr { width: 92mm; height: 92mm; background: #fff; padding: 4mm; border-radius: 6mm; box-shadow: 0 0 0 1.2mm #7b3f1d; }
-    .pa-qr img { width: 100%; height: 100%; display: block; }
-    .pa-name { font-size: 9mm; font-weight: 800; margin: 1mm 0 0; line-height: 1.15; }
-    .pa-name-ar { font-size: 8mm; font-weight: 700; margin: 0; direction: rtl; }
-    .pa-tag { font-size: 4.6mm; color: #5a4636; margin: 0; }
-    .pa-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; width: 100%; margin-top: 1mm; }
-    .pa-steps div { background: #f3e6d3; border-radius: 4mm; padding: 3mm; font-size: 4mm; line-height: 1.3; }
-    .pa-steps b { display: block; font-size: 6mm; }
-    .pa-prods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; width: 100%; }
-    .pa-prod { background: #fff; border-radius: 3mm; overflow: hidden; font-size: 3.4mm; line-height: 1.25; border: .3mm solid #ddcfb9; }
-    .pa-prod img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: #ece0cc; }
-    .pa-prod div { padding: 1.5mm 2mm 2mm; }
-    .pa-foot { font-size: 3.6mm; color: #7a6a58; letter-spacing: .05em; padding-bottom: 5mm; text-align: center; }
+    body { background: #d9d2c7; }
     .controls { max-width: 210mm; margin: 0 auto; }
-    @media print { body { background: #fff; } .sheet-a4 { margin: 0; box-shadow: none; } }
-    @media screen and (max-width: 820px) { .sheet-a4 { zoom: .45; } }
+    /* The poster: everything in mm so it prints exactly on A4. */
+    .a4 {
+      --ink: #24160d; --brown: #3a2314; --gold: #c58b3a; --cream: #fbf5ea; --line: #e3d5bf;
+      width: 210mm; height: 297mm; margin: 1rem auto; background: var(--cream); color: var(--ink);
+      display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.25);
+      font-family: system-ui, "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif;
+    }
+    .pz-pattern { display: block; width: 100%; }
+
+    /* Header: who they are */
+    .pz-head { background: var(--brown); color: var(--cream); text-align: center; }
+    .pz-head .pz-pattern { height: 11mm; }
+    .pz-head-in { padding: 7mm 16mm 7.5mm; }
+    .pz-eyebrow { margin: 0 0 4mm; font-size: 3.6mm; letter-spacing: .32em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+    .pz-name { margin: 0; font-size: 13mm; line-height: 1.05; font-weight: 800; letter-spacing: -.01em; }
+    .pz-name-ar { margin: 2.5mm 0 0; font-size: 9.5mm; line-height: 1.2; font-weight: 700; color: #f1e3cc; }
+    .pz-tag { margin: 4mm auto 0; max-width: 150mm; font-size: 4.4mm; line-height: 1.4; color: #e2cfb2; }
+
+    /* Middle: the QR is the hero */
+    .pz-mid { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; padding: 5mm 16mm 4mm; min-height: 0; }
+    .pz-cta { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 5mm; width: 100%; margin-bottom: 5mm; }
+    .pz-cta span { height: .5mm; background: var(--gold); }
+    .pz-cta h2 { margin: 0; text-align: center; font-size: 8.4mm; line-height: 1.15; font-weight: 800; color: var(--brown); }
+    .pz-cta h2 small { display: block; margin-top: 1.2mm; font-size: 6.6mm; font-weight: 700; }
+    .pz-qr { position: relative; width: 74mm; height: 74mm; padding: 5mm; background: #fff; border-radius: 4mm; box-shadow: 0 0 0 .6mm var(--line), 0 3mm 8mm rgba(58,35,20,.12); }
+    .pz-qr img { width: 100%; height: 100%; display: block; }
+    .pz-qr::before, .pz-qr::after, .pz-qr i::before, .pz-qr i::after { content: ""; position: absolute; width: 9mm; height: 9mm; border: 1.4mm solid var(--gold); }
+    .pz-qr::before { top: -3.5mm; left: -3.5mm; border-right: 0; border-bottom: 0; border-top-left-radius: 3mm; }
+    .pz-qr::after { top: -3.5mm; right: -3.5mm; border-left: 0; border-bottom: 0; border-top-right-radius: 3mm; }
+    .pz-qr i::before { bottom: -3.5mm; left: -3.5mm; border-right: 0; border-top: 0; border-bottom-left-radius: 3mm; }
+    .pz-qr i::after { bottom: -3.5mm; right: -3.5mm; border-left: 0; border-top: 0; border-bottom-right-radius: 3mm; }
+    .pz-noapp { margin: 5mm 0 0; font-size: 3.9mm; color: #6b5644; letter-spacing: .02em; }
+
+    .pz-steps { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; margin-top: 5mm; border-top: .3mm solid var(--line); border-bottom: .3mm solid var(--line); }
+    .pz-step { display: flex; flex-direction: column; align-items: center; gap: 1.5mm; padding: 3.5mm 2mm; text-align: center; background: none; border: 0; border-radius: 0; }
+    .pz-step + .pz-step { border-left: .3mm solid var(--line); }
+    .pz-step svg { width: 9mm; height: 9mm; color: var(--gold); }
+    .pz-step b { font-size: 4.1mm; line-height: 1.2; }
+    .pz-step span { font-size: 3.9mm; color: #5a4636; }
+
+    /* Products as a price list */
+    .pz-menu { width: 100%; margin-top: 5mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: 10mm; }
+    .pz-menu h3 { grid-column: 1 / -1; margin: 0 0 2mm; font-size: 3.4mm; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); text-align: center; }
+    .pz-item { display: flex; align-items: baseline; gap: 2mm; padding: 1.8mm 0; border-bottom: .25mm dashed var(--line); font-size: 4mm; line-height: 1.25; }
+    .pz-item .pz-n { min-width: 0; }
+    .pz-item .pz-n small { display: block; font-size: 3.4mm; color: #6b5644; }
+    .pz-item .pz-dots { flex: 1; }
+    .pz-item .pz-p { font-weight: 800; white-space: nowrap; color: var(--brown); }
+    .pz-menu.pz-one { grid-template-columns: 1fr; max-width: 120mm; justify-self: center; }
+
+    /* Footer */
+    .pz-foot { display: block; padding: 0; margin: 0; background: var(--brown); color: #e2cfb2; font-size: inherit; }
+    .pz-foot-in { display: flex; justify-content: space-between; align-items: center; padding: 4mm 16mm; font-size: 3.4mm; letter-spacing: .18em; text-transform: uppercase; }
+    .pz-foot-in b { color: var(--cream); letter-spacing: .22em; }
+    .pz-foot .pz-pattern { height: 8mm; }
+
+    @media print { body { background: #fff; } .a4 { margin: 0; box-shadow: none; } }
+    @media screen and (max-width: 820px) { .a4 { zoom: .45; } }
   </style>
 </head>
 <body>
@@ -38,7 +76,7 @@
     <div class="row"><button class="ghost small" id="print"></button></div>
   </header>
   <p class="wrap small muted no-print controls" id="tip"></p>
-  <div class="sheet-a4" id="poster" dir="ltr"></div>
+  <div class="a4" id="poster" dir="ltr"></div>
 
   <script type="module">
     import { api, esc, getLang, setLang } from "/common.js";
@@ -53,32 +91,62 @@
     document.getElementById("tip").textContent = T.tip;
     document.getElementById("print").onclick = () => print();
 
+    // Simple line icons (emoji print differently on every device).
+    const icon = {
+      play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M10 8.5v7l6-3.5z" fill="currentColor"/></svg>',
+      ask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 9.5h7M8.5 12.5h4.5" stroke-linecap="round"/></svg>',
+      home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>',
+    };
+
     const slug = location.pathname.split("/").filter(Boolean).pop();
     const p = await api(`/api/producers/${encodeURIComponent(slug)}`);
-    document.title = `${p.name.en || p.name.ar} · Stall poster`;
-    // Products people can buy now come first; at most four fit.
-    const prods = [...p.products].sort((a, b) => (a.availability === "out") - (b.availability === "out")).slice(0, 4);
-    const price = (x) => (x.price > 0 ? `${x.price} AED${x.size ? ` / ${esc(x.size)}` : ""}` : "");
+    const en = p.name.en || p.name.ar, ar = p.name.ar && p.name.ar !== p.name.en ? p.name.ar : "";
+    document.title = `${en} · Stall poster`;
+    // In-stock products first; at most six fit the list.
+    const prods = [...p.products].sort((a, b) => (a.availability === "out") - (b.availability === "out")).slice(0, 6);
+    const price = (x) => (x.price > 0 ? `${x.price} AED` : "");
+    // Long names get a smaller size so they stay on two lines.
+    const nameSize = en.length > 30 ? "8.5mm" : en.length > 22 ? "10mm" : "12mm";
+    const tag = [p.tagline?.en, p.location].filter(Boolean).join(" · ");
+
     document.getElementById("poster").innerHTML = `
-      <canvas class="pa-strip" id="strip"></canvas>
-      <div class="pa-body">
-        <p class="pa-scan">Scan to meet the maker</p>
-        <p class="pa-scan-ar">امسح لتتعرّف على الصانع</p>
-        <div class="pa-qr"><img src="/qr/${encodeURIComponent(p.slug)}.svg?src=poster" alt="QR code"></div>
-        <p class="pa-name">${esc(p.name.en || p.name.ar)}</p>
-        ${p.name.ar && p.name.ar !== p.name.en ? `<p class="pa-name-ar">${esc(p.name.ar)}</p>` : ""}
-        ${p.tagline?.en || p.location ? `<p class="pa-tag">${esc([p.tagline?.en, p.location].filter(Boolean).join(" · "))}</p>` : ""}
-        <div class="pa-steps">
-          <div><b>▶</b>Watch our story<br><span dir="rtl">شاهد قصتنا</span></div>
-          <div><b>💬</b>Ask us anything<br><span dir="rtl">اسألنا أي شيء</span></div>
-          <div><b>🛍️</b>Order again from home<br><span dir="rtl">اطلب مجدداً من منزلك</span></div>
+      <header class="pz-head">
+        <canvas class="pz-pattern" id="topStrip"></canvas>
+        <div class="pz-head-in">
+          <p class="pz-eyebrow">Made in Al Dhafra · صُنع في الظفرة</p>
+          <h1 class="pz-name" style="font-size:${nameSize}">${esc(en)}</h1>
+          ${ar ? `<p class="pz-name-ar" dir="rtl">${esc(ar)}</p>` : ""}
+          ${tag ? `<p class="pz-tag">${esc(tag)}</p>` : ""}
         </div>
-        ${prods.length ? `<div class="pa-prods">${prods.map((x) => `<div class="pa-prod">${x.image ? `<img src="${esc(x.image)}" alt="">` : ""}
-          <div><b>${esc(x.name.en || x.name.ar)}</b><br>${price(x)}</div></div>`).join("")}</div>` : ""}
-      </div>
-      <div class="pa-foot">THE LIVING CARD · DHAFRA CONNECT</div>`;
-    const strip = document.getElementById("strip");
-    drawPatternStrip(strip, p.slug, 150);
+      </header>
+
+      <main class="pz-mid">
+        <div class="pz-cta"><span></span><h2>Scan to meet the maker<small dir="rtl">امسح لتتعرّف على الصانع</small></h2><span></span></div>
+        <div class="pz-qr"><i></i><img src="/qr/${encodeURIComponent(p.slug)}.svg?src=poster" alt="QR code"></div>
+        <p class="pz-noapp">Use your phone camera · No app needed · لا حاجة إلى تطبيق</p>
+
+        <div class="pz-steps">
+          <div class="pz-step">${icon.play}<b>Watch our story</b><span dir="rtl">شاهد قصتنا</span></div>
+          <div class="pz-step">${icon.ask}<b>Ask us anything</b><span dir="rtl">اسألنا أي شيء</span></div>
+          <div class="pz-step">${icon.home}<b>Order from home</b><span dir="rtl">اطلب من منزلك</span></div>
+        </div>
+
+        ${prods.length ? `<section class="pz-menu ${prods.length < 3 ? "pz-one" : ""}">
+          <h3>Our products · منتجاتنا</h3>
+          ${prods.map((x) => {
+            const xAr = x.name.ar && x.name.ar !== x.name.en ? x.name.ar : "";
+            return `<div class="pz-item"><span class="pz-n">${esc(x.name.en || x.name.ar)}${xAr ? `<small dir="rtl">${esc(xAr)}</small>` : ""}</span>
+              <span class="pz-dots"></span><span class="pz-p">${price(x)}</span></div>`;
+          }).join("")}
+        </section>` : ""}
+      </main>
+
+      <footer class="pz-foot">
+        <div class="pz-foot-in"><b>The Living Card</b><span>Dhafra Connect</span></div>
+        <canvas class="pz-pattern" id="footStrip"></canvas>
+      </footer>`;
+    drawPatternStrip(document.getElementById("topStrip"), p.slug, 120);
+    drawPatternStrip(document.getElementById("footStrip"), p.slug, 70);
   </script>
 </body>
 </html>
