@@ -248,10 +248,12 @@
       const samples = shown.filter((p) => p.isSample);
       const real = shown.filter((p) => !p.isSample);
       // Only label the groups when there are both kinds.
-      document.getElementById("sampleTitle").hidden = !(samples.length && real.length);
-      document.getElementById("realWrap").hidden = !real.length;
-      box.innerHTML = (real.length ? samples : shown).map(card).join("");
-      realBox.innerHTML = real.length && samples.length ? real.map(card).join("") : "";
+      // A search may match only one kind: then everything goes in the first list, unlabelled.
+      const both = Boolean(samples.length && real.length);
+      document.getElementById("sampleTitle").hidden = !both;
+      document.getElementById("realWrap").hidden = !both;
+      box.innerHTML = (both ? samples : shown).map(card).join("");
+      realBox.innerHTML = both ? real.map(card).join("") : "";
       for (const el of document.querySelectorAll("#producers .pcard-art:empty")) {
         el.append(await drawCardFront(document.createElement("canvas"), list.find((x) => x.id === el.dataset.art)));
       }
