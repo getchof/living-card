@@ -85,14 +85,18 @@ Al Dhafra's producers (date farmers, honey makers, Sadu weavers, home food maker
 1. **Scan the QR** on the back of the card. The maker's page opens on any phone, no app: story, products with photos, prices and live stock, in **Arabic and English**, or **🌐 any other language**, translated by AI.
 2. **Bring the card to life (AR).** Point the camera at the Sadu-pattern front, and the maker's video plays on the card, with captions. A live chip shows **what's ready today** ("Ready now: Khalas dates · 45 AED"), one tap to order it.
 3. **Ask** by typing or speaking. The assistant answers only from facts the producer approved; anything else goes to a real person.
-4. **Order, or reserve the next harvest.** No payment is taken in the app; the producer confirms on WhatsApp. People who have ordered before see **Order again**.
-5. **Keep it going:** **🎁 send the card as a gift** to a friend (a picture of the card, its QR code and a personal note), and **🧵 collect** each maker's unique Sadu pattern in *My Living Cards*.
+4. **Order, or reserve the next harvest.** The visitor chooses how to get it: collect from the farm, **pickup in Abu Dhabi, Dubai or Al Ain on the next Dhafra Run**, or delivery arranged with the producer. One tap then sends the whole order to the producer's WhatsApp. No payment is taken in the app. People who have ordered before see **Order again**.
+5. **Find more:** the home page searches every producer, forgiving typos and Arabic or English words (`dates`, `تمر`, `tamr`). If nobody sells something, the visitor can **ask for it**, and producers see what is wanted.
+6. **Keep it going:** **🎁 send the card as a gift** to a friend (a picture of the card, its QR code and a personal note), and **🧵 collect** each maker's unique Sadu pattern in *My Living Cards*.
 
 ### For producers: sell by talking
 
 - **Speak & Snap:** take a photo and say *"Khalas from our farm in Liwa, one kilo box, 45 dirhams"* in Arabic or English. AI writes the listing in both languages, with a price suggestion from the price guide. The producer checks it before it goes live.
 - **A 3-step checklist:** first product, story, card. **Make my card** builds the AR card in the browser in one click; print it at 100%.
 - **Orders, reservations and questions** in one place, each with a one-tap WhatsApp reply in the visitor's language, and a **demand summary** before harvesting ("6 reserved by 3 people").
+- **Stock remote:** a private link on their phone with **In stock / Low / Finished** for each product, with no sign-in.
+- **Share kit:** share the page on WhatsApp, print an **A4 stall poster** with a big QR code, or post a **picture on WhatsApp Status**.
+- **What visitors are asking for:** things people searched for that nobody sells yet, with how many asked.
 - **Simple mode**, larger text, and Arabic or English throughout.
 
 ### AI helpers: they prepare, a person approves (dashboard → 🤝 Helpers)
@@ -106,9 +110,13 @@ Our AI helpers never act on their own. Each one prepares something and a person 
 | 🤝 **Connector's copilot** | **Suggested answers** to visitors' questions from approved facts only; orders waiting more than a day; **pages to finish** (no story, video or card) for the next visit |
 | 💰 **Price check** | A warning when a price is far below what other producers ask |
 
+### Delivery: the Dhafra Run (dashboard → Orders → Dhafra Run)
+
+Buyers live hours away from Liwa, and a courier per order from a remote town is expensive. On a **Dhafra Run**, the city-pickup orders of the week travel together: a Community Connector collects from the producers and drives one route to pickup points in Abu Dhabi, Dubai and Al Ain. The dashboard groups the orders by run day and city, so a run is only driven when it is full enough. *Built in the app; no run has been driven yet.*
+
 ### For organisers (dashboard → 📈 Impact, staff only)
 
-Card scans, returning visitors, orders from people who came back, next-harvest reservations, gift scans, and breakdowns by area, scan source, language and helper actions. Printable as a PDF for partners.
+Card scans, returning visitors, orders from people who came back, next-harvest reservations, gift scans, and breakdowns by area, scan source, language and helper actions, plus **what visitors want that nobody sells yet**. Printable as a PDF for partners.
 
 ## 4. What works today, and what's next
 
@@ -116,8 +124,8 @@ Everything in "Working today" runs on the live site.
 
 | | Working today | Next |
 |---|---|---|
-| **Visitors** | QR page with no app; AR video on the card with captions and live "Ready now"; AI assistant in Arabic, English or any language; voice questions; order and next-harvest reservation; "Order again" for returning customers; gift a card; Sadu collection; account with orders and saved cards; read aloud, larger text, high contrast, sign-language video option | Real maker videos for every producer; testing on more Android phones and in festival lighting |
-| **Producers** | Sign-up with a farm or shop name; Speak & Snap in Arabic/English; product editing; private price guide; AR card built in the browser; printable PNG/PDF card; orders, reservations and questions with one-tap WhatsApp replies; simple mode | A WhatsApp number producers can message directly |
+| **Visitors** | QR page with no app; AR video on the card with captions and live "Ready now"; AI assistant in Arabic, English or any language; voice questions; search every producer (typos, Arabic and English words) and **ask for** what nobody sells; order with a delivery choice and send it to the producer's WhatsApp; next-harvest reservation; "Order again" for returning customers; gift a card; Sadu collection; account with orders and saved cards; read aloud, larger text, high contrast, sign-language video option | Real maker videos for every producer; testing on more Android phones and in festival lighting |
+| **Producers** | Sign-up with a farm or shop name; Speak & Snap in Arabic/English; product editing; **stock remote** on the phone without sign-in; private price guide; AR card built in the browser; printable PNG/PDF card and **A4 stall poster**; share kit and Status picture; orders, reservations and questions with one-tap WhatsApp replies; what visitors are asking for; simple mode | A WhatsApp number producers can message directly |
 | **Connectors & staff** | Staff dashboard for all producers; AI helpers (harvest messenger, story helper, copilot, price check) with an activity log; moderation (hide/show producers, delete spam orders); impact report | Individual Connector accounts; recruiting and paying the first Connectors |
 | **Delivery & payment** | The buyer chooses farm pickup, **city pickup on the next Dhafra Run**, or delivery arranged with the producer; run orders are listed by day and city for the Connector who drives. Payment is settled directly between visitor and producer; the app never holds money | First real runs with a pickup-point partner in Abu Dhabi and Dubai |
 
@@ -148,8 +156,9 @@ Everything in "Working today" runs on the live site.
 | Online marketplaces | Sell to anyone in the UAE | English listings, photos, catalogue rules; no link to the visitor the producer met in person |
 | A business card or flyer | Contact details | Easy to lose; no story, no stock, no way to ask or reorder |
 | A plain QR code to a web page | Opens a page | No AR, no assistant, no reservations, no way for the producer to update it by talking |
+| Courier apps | Deliver one parcel at a time | The producer still needs a shop and customers; one courier per order from a remote town costs more than a box of dates |
 
-**Our difference:** the link **travels with the product** as a keepsake card; the maker **comes to life on it** in AR; producers sell **by voice**; visitors get answers **in any language**; and AI helpers do the preparation while **a person approves every step**, which creates paid work for young Connectors instead of replacing it.
+**Our difference:** the link **travels with the product** as a keepsake card; the maker **comes to life on it** in AR; producers sell **by voice**; visitors get answers **in any language**; AI helpers do the preparation while **a person approves every step**; and orders reach the city on a shared **Dhafra Run** driven by young Connectors. That creates paid work for them instead of replacing it.
 
 ## 7. Sustainability: who pays for what (our proposal, not yet tested with customers)
 
@@ -194,7 +203,9 @@ With consent and in aggregate only (the **Impact** report):
 | 10 Dec | Plan, first working version, AR on a printed card | Done |
 | 15 Dec | Milestone 3: working core tested by 3 people outside the team | Submitted |
 | 16–18 Dec | Changes from testing (scanning tips, maker card, weaver video); Other language, gift a card, Sadu collection, live "Ready now", AI helpers, impact report | Done |
-| 19 Dec | Final submission | |
+| 19 Dec | Search with typos and synonyms, Ask for it, Dhafra Run delivery, order to the producer's WhatsApp, stock remote, share kit and stall poster, costed model | Done |
+| 19 Dec | Final submission | Submitted |
+| 25–27 Dec | Demo days in Mezaira'a (if selected) | |
 
 ## 11. Risks and how we handle them
 
@@ -205,6 +216,8 @@ With consent and in aggregate only (the **Impact** report):
 | The free AI service is busy | Backup models, then an offline mode that answers from approved facts or hands over to a person |
 | Producers wary of a new channel | Free to start, orders continue on WhatsApp, and the app never holds money |
 | Spam through the public order form | Rate limits, and staff can delete spam or test orders |
+| A Dhafra Run doesn't fill up | It is only driven when enough orders are grouped (about 23 parcels to break even); otherwise orders wait for the next run or are arranged with the producer |
+| A producer's stock link is shared by mistake | It only changes stock, never prices or contacts; a new link stops the old one at once |
 
 ## 12. Data and privacy
 
@@ -267,7 +280,7 @@ Producers can also do this themselves: the dashboard home shows a 3-step checkli
 
 | Question | Decision |
 |---|---|
-| Where's the QR? | **Both cards and packaging.** Same page, tracked separately with `?src=card` / `?src=pack` (and `ar`, `share`, `gift`). |
+| Where's the QR? | **Cards, packaging and stall posters.** Same page, tracked separately with `?src=card` / `?src=pack` / `?src=poster` (and `ar`, `share`, `gift`, `status`). |
 | How do people reorder? | **Inquiry + WhatsApp handover.** No payment is taken. The producer confirms price and delivery directly. |
 | How does the AI work? | **One central service, scoped per producer.** It answers only from that producer's approved facts and catalogue. Anything else goes to the Connector inbox. |
 | Which languages? | **Arabic and English are written by hand**; any other language is translated by AI on request, cached, and labelled as AI-translated. |
@@ -301,10 +314,16 @@ Producers can also do this themselves: the dashboard home shows a 3-step checkli
 - **Reply on WhatsApp:** each order in the dashboard has a one-tap WhatsApp reply, pre-written in the visitor's language.
 - **Private price guide:** each product is compared per kg (or per item) with other producers' prices in the same category. It's shown only when at least 2 others sell that category.
 - **Home page groups:** sample producers and **producers who joined** on their own (with a "New" badge) are shown separately.
+- **🔎 Search and filter:** by name or product, category and area. Forgiving: small typos, plurals, Arabic spelling variants and about 45 groups of English/Arabic words for the same thing ([public/search.js](public/search.js)).
+- **🙋 Ask for it:** when nothing matches, visitors can ask for the product and, with consent, be told when someone sells it. Producers see words and counts; staff see contacts, with a ready message.
+- **🚚 Dhafra Run:** farm pickup, city pickup on the next weekly run (Abu Dhabi, Dubai, Al Ain; the day is set with `RUN_WEEKDAY`, Friday by default), or delivery arranged with the producer. Each order gets a short code. Staff and producers see run orders by day and city.
+- **💬 Order to WhatsApp:** after ordering, one tap sends the whole order to the producer's WhatsApp in the visitor's language; each product also has a WhatsApp order button.
+- **📱 Stock remote:** `/stock/:key`, a private page per producer with In stock / Low / Finished buttons, no sign-in. The key is never in public data; a new key stops the old one.
+- **📣 Share kit and stall poster:** share on WhatsApp, copy the link, an A4 poster (`/poster/:slug`) and a 1080 × 1920 Status picture. Poster and Status scans are their own sources.
 
 ## What has been tested
 
-**Automated tests:** `npm test` starts the server on temporary data and runs 81 tests: access control (a producer account can't see or change another producer's data), logins, the order and reservation flows, "Order again" for returning customers, deleting orders (staff only), the translation endpoint's input checks, who can see AI helpers, the activity log and the impact report, and the offline assistant. It needs no API keys.
+**Automated tests:** `npm test` starts the server on temporary data and runs 116 tests: access control (a producer account can't see or change another producer's data), logins, the order and reservation flows, delivery choices and Dhafra Run dates, the private stock link (owner only, never public, a new link stops the old one), Ask for it (producers see counts, never contacts), "Order again" for returning customers, deleting orders (staff only), the translation endpoint's input checks, who can see AI helpers, the activity log and the impact report, the offline assistant, and the search (typos, plurals, Arabic and English words). It needs no API keys.
 
 Checked during development in headless Chrome (those scripts are not in this repository):
 
@@ -316,6 +335,7 @@ Checked during development in headless Chrome (those scripts are not in this rep
 - Video upload
 - **AR tracking with a simulated camera showing the printed card:** `targetFound` fires, the video plays on the card, and captions show
 - Other language (Hindi: page translated, question answered in Hindi), gift card (English and Arabic), Sadu collection, AR "Ready now" and scanning tips, AI helpers end to end (suggested answer, harvest message, story interview), impact report
+- Search, Ask for it, the delivery choice, the WhatsApp hand-off, the Dhafra Run list, the stock remote and the stall poster (one A4 page), in English and Arabic at phone size
 - Every page and dashboard tab opened in English and Arabic without errors
 
 **AI:** Gemini answers on the live site, in English and Arabic. The free tier is sometimes busy; the app then answers offline from the approved facts, or hands the question to a person. The Grok backup has only been checked against a mock API. The server log shows which provider answered or why one failed.
@@ -362,10 +382,12 @@ Notes:
 3. Tap **Bring the card to life**, point at the card front, and the video plays on the card with captions and a live "Ready now".
 4. Ask *"How should I store these dates?"* The AI answers from the approved facts.
 5. Ask something that isn't covered (*"Do you ship to Germany?"*). Send it to the team, and it appears under **Orders → Questions**. Answer it and tick *add to approved facts*, then ask again.
-6. **Order** a product. It appears under **Orders**. Then create an account from the confirmation: the order is already there. Back on the page, the button now says **Order again**.
-7. Tap **🌐** and choose a language: the page and the assistant switch to it. Tap **🎁 Send as a gift** to make a gift card.
-8. **🤝 Helpers:** suggest an answer to a waiting question, send a harvest message, or run the story interview. Each approval appears in the activity log.
-9. The dashboard home shows scans by source and returning visitors; staff see the **📈 Impact** report.
+6. **Order** a product and choose **pickup in Dubai on the Dhafra Run**. The confirmation offers to send the order to the producer's WhatsApp. It appears under **Orders** and **Orders → Dhafra Run**. Create an account from the confirmation: the order is already there. Back on the page, the button now says **Order again**.
+7. On the home page, search `datse` or `تمر` (typos and Arabic still find the dates), then `camel cheese`: nobody sells it, so tap **Ask for it**. It appears on producers' dashboards under *Visitors are asking for*.
+8. **Products → Get my stock link:** open it on a phone and tap **Finished** on a product. The visitor page changes at once. **Home → Stall poster** shows the A4 poster.
+9. Tap **🌐** and choose a language: the page and the assistant switch to it. Tap **🎁 Send as a gift** to make a gift card.
+10. **🤝 Helpers:** suggest an answer to a waiting question, send a harvest message, or run the story interview. Each approval appears in the activity log.
+11. The dashboard home shows scans by source and returning visitors; staff see the **📈 Impact** report.
 
 All seed data is marked as sample/demo. Don't present demo inquiries as real sales.
 
@@ -379,9 +401,12 @@ lib/assistant.js     Gemini / Grok assistant + offline fallback
 lib/translate.js     Other language: AI translation of the visitor page, cached
 lib/helpers.js       AI helpers: harvest messages, story drafts, suggested answers, task list
 lib/listing.js       Speak & Snap listing drafts      lib/pricing.js   Private price guide
+lib/run.js           Dhafra Run: next run date, pickup cities, order codes
 lib/auth.js          Staff login cookie + rate limiter
 public/p.*           Visitor page          public/ar.*        AR view
 public/card.html     Printable card        public/cardart.js  Sadu card-front generator
+public/poster.html   A4 stall poster       public/sharekit.js Status picture for sharing
+public/stock.html    Stock remote          public/search.js   Forgiving search
 public/dashboard.*   Dashboard             public/dash-i18n.js  Dashboard text
 public/account.html  Sign-up, visitor account, Sadu collection   public/login.html  Staff sign-in
 public/sample-media/ Sample product pictures and maker videos (demo)

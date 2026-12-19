@@ -1,6 +1,6 @@
 # Milestone 3: working core and user testing
 
-**Demo video (2 min):** https://youtu.be/2C1i080kH6A · **Live demo:** https://living-card-sable.vercel.app · **Sample producer page:** https://living-card-sable.vercel.app/p/sample-date-farm
+**Demo video at Milestone 3 (2 min):** https://youtu.be/2C1i080kH6A (current: https://youtu.be/Llv9SbozbbY) · **Live demo:** https://living-card-sable.vercel.app · **Sample producer page:** https://living-card-sable.vercel.app/p/sample-date-farm
 
 ## What our working core does today
 

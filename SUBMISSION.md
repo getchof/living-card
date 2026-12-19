@@ -13,8 +13,8 @@ A woven-pattern card that brings the maker to life, and helps Al Dhafra producer
 | **Sign up as a producer** | https://living-card-sable.vercel.app/account?mode=signup&role=producer → your own producer dashboard |
 | **Staff / Connector dashboard** | https://living-card-sable.vercel.app/login (staff password: given in our submission form) |
 | **GitHub repository** | https://github.com/getchof/living-card |
-| **Team** | _[team name and members]_ |
-| **Track** | _[track]_ |
+| **Track** | Track 2: Community |
+| **For the judges** | [JUDGES.md](JUDGES.md) · **User testing:** [TESTING.md](TESTING.md) |
 
 ## The problem
 
@@ -27,6 +27,7 @@ Al Dhafra's producers (date farmers, honey makers, Sadu weavers) meet thousands 
 1. **Scan the QR (back of the card):** opens the producer's page with their story, products with photos, live stock status, and an **Order** button. No app is needed, and it still works months later from home.
 2. **Bring the card to life with AR (front of the card):** point the camera at the card's Sadu-pattern artwork, and the producer's meet-the-maker video plays on the card, with Arabic and English captions. If the card leaves the camera, the video keeps playing in a small window.
 3. **Ask and order again with AI:** an assistant answers questions about storage, use and products, using only information the producer has approved. Anything it doesn't know goes to a real person.
+4. **Order and get it home:** the buyer chooses to collect from the farm, to pick it up in Abu Dhabi, Dubai or Al Ain on the next **Dhafra Run**, or delivery arranged with the producer. One tap sends the whole order to the producer's WhatsApp.
 
 **Dhafra Connect** is the platform behind the cards. It brings in **young people from Al Dhafra as Community Connectors**. They register producers, record their videos, translate listings, and answer the questions the AI can't. This is designed to create paid digital work for local youth. The Connector role is built into the dashboard; recruiting the first Connectors is our next step.
 
@@ -40,6 +41,22 @@ The live site has a sample date farm and a sample **Sadu weaver** (https://livin
 - **Simple mode:** bigger text and buttons and fewer options, for producers who are less comfortable with technology.
 - **"Made by a Person of Determination" badge:** shown only if the producer chooses it.
 - **An accessible visitor page:** read aloud in Arabic or English, larger text, high contrast, and an optional sign-language version of the maker video.
+
+## Getting the order to the buyer
+
+Buyers live hours away from Liwa, and a courier for every order from a remote town costs too much. **The Dhafra Run** groups the week's city-pickup orders: a Community Connector collects from the producers and drives one route to pickup points in Abu Dhabi, Dubai and Al Ain. The dashboard lists run orders by day and city, so a run is only driven when it is full enough (about 23 parcels at 20 AED to break even, by our estimate). This is built in the app; **no run has been driven yet**.
+
+After ordering, the confirmation's main button **sends the order to the producer's WhatsApp**, with a short order code, the product, quantity, total and how the buyer will get it, in the buyer's language. The producer hears about the order straight away, without a bot or a WhatsApp business account.
+
+## Less work for producers
+
+- **Stock remote:** a private link on the producer's phone with **In stock / Low / Finished** for each product. No sign-in, no dashboard.
+- **Share kit:** share the page on WhatsApp, print an **A4 stall poster** with a big QR code and the products, or post a **picture on WhatsApp Status**.
+- **What visitors are asking for:** when a search finds nothing, visitors can **ask for it**. Producers see what is wanted and by how many people, which helps them decide what to make or grow.
+
+## Finding the right producer
+
+The home page searches every producer by name or product, forgiving typos and plurals and understanding English and Arabic words for the same thing (`dates`, `تمر`, `tamr`), with filters by category and area.
 
 ## Keeping the relationship alive
 
@@ -63,7 +80,8 @@ Passwords are stored hashed (scrypt with salt). A producer account can never see
 3. The judge **scans the QR**, sees the producer page, and taps **Bring the card to life**. The video plays on the card.
 4. The judge asks *"How should I store these dates?"* The AI answers from the producer's approved facts.
 5. The judge asks something the AI doesn't know. It goes to **Orders → Questions** on the dashboard, where a Connector answers and can add the answer to the producer's facts.
-6. The judge **orders** a product → it appears on the dashboard. They create an account from the confirmation, and the order is already in it. On an out-of-stock product, **Reserve next harvest** → the visitor appears under Reservations.
+6. The judge **orders** a product with **pickup in Dubai on the Dhafra Run**, and sends it to the producer's WhatsApp from the confirmation. It appears under **Orders** and **Orders → Dhafra Run**. They create an account from the confirmation, and the order is already in it. On an out-of-stock product, **Reserve next harvest** → the visitor appears under Reservations.
+7. On the home page, the judge searches `camel cheese` → nobody sells it → **Ask for it**. It shows up on producers' dashboards.
 
 ## How it works (technical)
 
@@ -75,7 +93,7 @@ Passwords are stored hashed (scrypt with salt). A producer account can never see
 
 ## What we tested
 
-- Automated tests in the repository (`npm test`): access control between producers, logins, orders, reservations and the offline assistant.
+- 116 automated tests in the repository (`npm test`): access control between producers, logins, orders, delivery choices, reservations, the private stock link, Ask for it, the search and the offline assistant.
 - Browser checks during development (headless Chrome, scripts not in the repository) covering login, listing products, AR target building, printing, the visitor page, chat, ordering, the Arabic layout, accessibility settings, Speak & Snap, and the waiting list.
 - AR tracking with a simulated camera, plus real phones (iPhone and Android) with printed cards.
 - AI answers and Speak & Snap drafts against the live Gemini API, in Arabic and English.
@@ -86,6 +104,7 @@ Passwords are stored hashed (scrypt with salt). A producer account can never see
 - The meet-the-maker video for the sample producer is an **animated placeholder** with synthetic narration. Real producers upload their own.
 - "Next harvest" messages are **prepared by the app and sent by a person** via WhatsApp or email. Automatic SMS would need a paid messaging service.
 - Connectors and staff currently **share one staff password**, and no Connectors have been recruited yet. Individual Connector accounts are needed before a real pilot.
+- The **Dhafra Run** is built in the app but **has not been driven yet**, and no pickup points are agreed. The costs in our model are estimates.
 - The AI uses Google Gemini's free tier, which can be briefly busy. When it is, the app switches to backup models or an offline mode.
 
 ## Why not just Instagram or WhatsApp?
@@ -99,14 +118,14 @@ Producers can keep using both; orders already continue on WhatsApp. The Living C
 
 ## How it could sustain itself
 
-This is our proposal. We have not tested it with customers yet.
+Our proposal, not yet tested with customers. Producers pay nothing and we take **no commission**; the people who gain pay:
 
-- **Free for producers to start:** a page, a QR code and the assistant, so cost is never the barrier.
-- **Festivals and community organisations sponsor** the printed cards and the Connectors' paid work, as part of supporting local producers and youth employment.
-- **Optional paid extras later:** professional video, packaging QR labels, and branded card sets for hotels and corporate gifts.
-- **No commission on sales,** since orders are settled directly between visitor and producer.
+- **Festival and community sponsors** pay for printed cards (about 0.25–0.50 AED each) and for Connectors to onboard producers (about 100 AED a producer). A package for 100 producers at one festival is roughly 23,000–36,000 AED, and the Impact report shows them how many visitors came back.
+- **Buyers** pay about 20 AED a parcel on the Dhafra Run. A run costs about 450 AED (fuel and the Connector who drives), so it breaks even at about 23 parcels.
+- **Hosting and AI** run on free tiers today, about 75–150 AED a month for 50+ producers.
+- **Optional extras later:** professional video, packaging QR labels, and card sets for hotels and corporate gifts.
 
-The pilot should answer two questions: how many card holders come back, and what a producer or sponsor would pay for that.
+All figures are estimates; the full table is in the [README](README.md#7-sustainability-who-pays-for-what-our-proposal-not-yet-tested-with-customers). The pilot should answer three questions: how many card holders come back, how many parcels a run really carries, and what a sponsor would pay for that.
 
 ## What's next
 
